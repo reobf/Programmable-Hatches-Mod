@@ -93,6 +93,8 @@ String cfg=
 
 ;
 public static boolean noEUMixin;
+/** Whether the programming toolkit's pattern-encoding mixins are on; LateMixinPlugin reads it for optional mods. */
+public static boolean patternEncodingMixin;
 static public ArrayList<String> retLate = new ArrayList<>();
 public static boolean loaded;
 //spotless:on
@@ -226,7 +228,8 @@ public static boolean loaded;
                 // if(ff)retLate.add("MixinPatternEncodingCiruitSpecialTreatment");
             	
             	//  wo/ fluid
-                retLate.add("MixinPatternEncodingCiruitSpecialTreatment2"); 
+                retLate.add("MixinPatternEncodingCiruitSpecialTreatment2");
+                patternEncodingMixin = true;
                 
                 
             }

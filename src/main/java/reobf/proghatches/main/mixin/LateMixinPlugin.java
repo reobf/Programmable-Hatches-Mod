@@ -53,6 +53,9 @@ public class LateMixinPlugin implements ILateMixinLoader {
         MyMod.newGTCache = true;
         if (FMLLaunchHandler.side().isClient() && loadedMods.contains("guidenh"))
             MixinPlugin.retLate.add("part2.MixinGuideTooltipWidth");
+        if (FMLLaunchHandler.side().isClient() && MixinPlugin.patternEncodingMixin
+            && loadedMods.contains("gtneverreset"))
+            MixinPlugin.retLate.add("MixinGTNRQuickTerminalTransfer");
         return MixinPlugin.retLate;
     }
 

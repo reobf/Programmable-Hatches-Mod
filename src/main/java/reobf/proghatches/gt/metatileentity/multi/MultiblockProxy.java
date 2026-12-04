@@ -35,6 +35,7 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import com.glodblock.github.common.item.ItemFluidPacket;
+import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -101,6 +102,7 @@ import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch.DualInvBuffer;
 import reobf.proghatches.gt.metatileentity.DualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternHousing;
+import reobf.proghatches.gt.metatileentity.util.IMEOutputCacheDrain;
 import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
@@ -508,54 +510,16 @@ public class MultiblockProxy extends MTEEnhancedMultiBlockBase<MultiblockProxy>
                 return false;
             }
 
-            int i = 0;
-            int f = 0;
-            int ilimit = master.getInventoryStackLimit();
-            int flimit = master.getInventoryFluidLimit();
-            boolean isplit = master.disableLimited;
-            boolean fsplit = master.fluidLimit == 0;
-            for (int index = 0; index < table.getSizeInventory(); index++) {
-                ItemStack is = (table.getStackInSlot(index));
-                if (is == null) continue;
-                is = is.copy();
-                if (is.getItem() instanceof ItemFluidPacket) {
-                    FluidStack fs = ItemFluidPacket.getFluidStack(is);
-                    if (fs == null) {
-                        continue;
-                    }
-                    while (fs.amount > 0) {
-                        if (f >= master.mStoredFluid.length) {
-                            clearInv(master);
-                            return false;
-                        }
-                        int tosplit = Math.min(fs.amount, flimit);
-                        fs.amount -= tosplit;
-                        if ((!fsplit) && fs.amount > 0) {
-                            clearInv(master);
-                            return false;
-                        }
-                        FluidStack splitted = new FluidStack(fs.getFluid(), tosplit);
-                        master.mStoredFluid[f].setFluidDirect(splitted);
-                        f++;
-                    }
-
-                } else {
-                    while (is.stackSize > 0) {
-                        if (master.isValidSlot(i) == false) {
-                            clearInv(master);
-                            return false;
-                        }
-                        ItemStack splitted = is.splitStack(Math.min(is.stackSize, ilimit));
-                        if ((!isplit) && is.stackSize > 0) {
-                            clearInv(master);
-                            return false;
-                        }
-                        master.mInventory[i] = splitted;
-                        i++;
-                    }
-                }
-
-            }
+            PushStaging staging = PushStaging.split(
+                table,
+                master.getInventoryStackLimit(),
+                master.disableLimited,
+                master::isValidSlot,
+                master.getInventoryFluidLimit(),
+                master.fluidLimit == 0,
+                master.mStoredFluid.length);
+            if (staging == null) return false;
+            staging.stageInto(master.mInventory, master.mStoredFluid);
             if (master instanceof BufferedDualInputHatch) {
                 BufferedDualInputHatch m = (BufferedDualInputHatch) master;
 
@@ -751,17 +715,6 @@ public class MultiblockProxy extends MTEEnhancedMultiBlockBase<MultiblockProxy>
 
     IItemList<IAEItemStack> cacheitem = StorageChannel.ITEMS.<IAEItemStack>createList();
     IItemList<IAEFluidStack> cachefluid = StorageChannel.FLUIDS.<IAEFluidStack>createList();
-    static Field f1, f2;
-    static {
-        try {
-            f1 = MTEHatchOutputBusME.class.getDeclaredField("itemCache");
-            f1.setAccessible(true);
-            f2 = MTEHatchOutputME.class.getDeclaredField("fluidCache");
-            f2.setAccessible(true);
-        } catch (Exception e) {
-            new AssertionError(e);
-        }
-    }
     boolean instant;
     IFluidHandler virtualTargetF = new IFluidHandler() {
 
@@ -912,18 +865,11 @@ public class MultiblockProxy extends MTEEnhancedMultiBlockBase<MultiblockProxy>
                     }
                     if (bus instanceof MTEHatchOutputBusME) {
                         MTEHatchOutputBusME me = (MTEHatchOutputBusME) bus;
-                        try {
-                            IItemList<IAEItemStack> cache = (IItemList<IAEItemStack>) f1.get(me);
-
-                            for (IAEItemStack s : cache) {
-                                if (s.getStackSize() == 0) continue;
-                                this.cacheitem.add(s);
-                                s.setStackSize(0);
-                            }
-
-                        }
-
-                        catch (Exception e) {}
+                        ((IMEOutputCacheDrain) me.getProvider()).proghatches$drainCache((key, size) -> {
+                            IAEItemStack s = ((IAEItemStack) key).copy();
+                            s.setStackSize(size);
+                            this.cacheitem.add(s);
+                        });
                     }
 
                 }
@@ -939,18 +885,11 @@ public class MultiblockProxy extends MTEEnhancedMultiBlockBase<MultiblockProxy>
 
                     if (bus instanceof MTEHatchOutputME) {
                         MTEHatchOutputME me = (MTEHatchOutputME) bus;
-                        try {
-                            IItemList<IAEFluidStack> cache = (IItemList<IAEFluidStack>) f2.get(me);
-
-                            for (IAEFluidStack s : cache) {
-                                if (s.getStackSize() == 0) continue;
-                                this.cachefluid.add(s);
-                                s.setStackSize(0);
-                            }
-
-                        }
-
-                        catch (Exception e) {}
+                        ((IMEOutputCacheDrain) me.getProvider()).proghatches$drainCache((key, size) -> {
+                            IAEFluidStack s = ((IAEFluidStack) key).copy();
+                            s.setStackSize(size);
+                            this.cachefluid.add(s);
+                        });
 
                     }
                 }

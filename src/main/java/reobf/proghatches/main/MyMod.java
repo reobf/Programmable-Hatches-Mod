@@ -131,10 +131,12 @@ import reobf.proghatches.eucrafting.PartLazerP2P;
 import reobf.proghatches.fmp.PH_FMP;
 import reobf.proghatches.gt.metatileentity.DualInputHachOC;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
+import reobf.proghatches.gt.metatileentity.SuperPatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatchInventoryMappingSlave;
 import reobf.proghatches.gt.metatileentity.PatternHousing;
 import reobf.proghatches.gt.metatileentity.ProgrammingCircuitProviderPrefabricated;
 import reobf.proghatches.gt.metatileentity.RecipeFilterCRIB;
+import reobf.proghatches.gt.metatileentity.CyclicPatternDualInputHatch;
 import reobf.proghatches.item.ItemBookTutorial;
 import reobf.proghatches.item.ItemProgrammingToolkit;
 import reobf.proghatches.keybinding.KeyBindings;
@@ -271,6 +273,7 @@ public class MyMod {
     public static SimpleNetworkWrapper net = new SimpleNetworkWrapper(MyMod.MODID);
     public static Item progcircuit;
     public static Item toolkit;
+    public static Item pattern_generator;
 
     // static {CraftingCPUCluster.class.getDeclaredFields();}
     @SidedProxy(clientSide = "reobf.proghatches.main.ClientProxy", serverSide = "reobf.proghatches.main.CommonProxy")
@@ -316,6 +319,7 @@ public class MyMod {
     @Mod.EventHandler
 
     public void preInit(FMLPreInitializationEvent event) {
+        JarNameCheck.check(event.getSourceFile());
        // FluidConvertingInventoryAdaptor.class.getFields();
         net.registerMessage(new OpenPartGuiMessage.Handler(), OpenPartGuiMessage.class, 0, Side.CLIENT);
         net.registerMessage(new PriorityMessage.Handler(), PriorityMessage.class, 1, Side.SERVER);
@@ -552,7 +556,11 @@ public class MyMod {
         get
             .register(PatternDualInputHatch.Inst.class);
         get
-        .register(RecipeFilterCRIB.Inst2.class);       
+            .register(SuperPatternDualInputHatch.class);
+        get
+        .register(RecipeFilterCRIB.Inst2.class);
+        get
+            .register(CyclicPatternDualInputHatch.CInst.class);
         get
             .register(PatternDualInputHatchInventoryMappingSlave.class);
 
@@ -653,6 +661,7 @@ public class MyMod {
     public void tick(final TickEvent.ServerTickEvent event) {
         while (scheduled.isEmpty() == false) scheduled.removeLast()
             .run();
+        if (event.phase == Phase.END) reobf.proghatches.item.patterngen.PatternGeneratorFillQueue.tick();
     }
     
     
@@ -960,6 +969,16 @@ public class MyMod {
         }
     }
 
+    @SubscribeEvent
+    public void onPlayerClone(net.minecraftforge.event.entity.player.PlayerEvent.Clone event) {
+        if (event.original.getExtendedProperties(GET_PROGHATCHBOOK) instanceof Prop old
+            && event.entityPlayer.getExtendedProperties(GET_PROGHATCHBOOK) instanceof Prop now
+            && old != now) {
+            now.get = old.get;
+            now.alert_mask = old.alert_mask;
+        }
+    }
+
     public static class Prop implements IExtendedEntityProperties {
 
         boolean get;
@@ -999,6 +1018,8 @@ public class MyMod {
     public static Item ma_p2p_part;
     public static ItemMAConduit ma_conduit;
     public static Block circuit_interceptor;
+    public static Block chance_controller;
+    public static Item chance_toolkit;
     public static BlockMolecularAssemblerInterface ma_iface;
     public static BlockAutoFillerMKII autofiller;
     // public static Block occonfigurator;
@@ -1013,6 +1034,12 @@ public class MyMod {
 	public static Item ctrlinvertedterminal;
 
 	//public static BlockFluidDiscretizerMKII fd;
+
+    @SubscribeEvent
+    public void chancePatternTooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
+        if (reobf.proghatches.gt.metatileentity.chance.ChanceMark.isMarked(event.itemStack))
+            event.toolTip.add(LangManager.translateToLocal("proghatches.chance.pattern"));
+    }
 
     @SubscribeEvent(priority = EventPriority.HIGH, receiveCanceled = false)
     public void pretick(final TickEvent.ServerTickEvent event) {

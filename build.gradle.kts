@@ -61,3 +61,53 @@ java {
         vendor.set(JvmVendorSpec.ADOPTIUM)
     }
 }
+
+// The page/mask state is independent of Minecraft and needs no test framework or game bootstrap.
+val patternSlotMaskTest by sourceSets.creating {
+    compileClasspath = files(sourceSets.main.get().output)
+    runtimeClasspath = output + compileClasspath
+}
+val testPatternSlotMask by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Checks pattern-page growth, persistence recovery, and sparse slot iteration."
+    dependsOn(tasks.named(patternSlotMaskTest.classesTaskName))
+    classpath = patternSlotMaskTest.runtimeClasspath
+    mainClass.set("reobf.proghatches.gt.metatileentity.util.PatternSlotMaskTest")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+tasks.check {
+    dependsOn(testPatternSlotMask)
+}
+
+val cyclicAnalysisTest by sourceSets.creating {
+    compileClasspath = files(sourceSets.main.get().output)
+    runtimeClasspath = output + compileClasspath
+}
+val testCyclicAnalysis by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Checks the cyclic pattern balancing search."
+    dependsOn(tasks.named(cyclicAnalysisTest.classesTaskName))
+    classpath = cyclicAnalysisTest.runtimeClasspath
+    mainClass.set("reobf.proghatches.gt.metatileentity.cycle.CycleAnalyzerTest")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+tasks.check {
+    dependsOn(testCyclicAnalysis)
+}
+
+// Pattern generator logic needs the Minecraft NBT classes for the settings round-trip.
+val patternGeneratorTest by sourceSets.creating {
+    compileClasspath = sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath = output + compileClasspath
+}
+val testPatternGeneratorLogic by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Checks recipe ids, selection pruning, regex rules and settings NBT."
+    dependsOn(tasks.named(patternGeneratorTest.classesTaskName))
+    classpath = patternGeneratorTest.runtimeClasspath
+    mainClass.set("reobf.proghatches.item.patterngen.PatternGeneratorLogicTest")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+tasks.check {
+    dependsOn(testPatternGeneratorLogic)
+}

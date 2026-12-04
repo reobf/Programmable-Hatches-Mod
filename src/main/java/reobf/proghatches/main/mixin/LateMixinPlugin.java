@@ -7,6 +7,7 @@ import com.gtnewhorizon.gtnhmixins.ILateMixinLoader;
 import com.gtnewhorizon.gtnhmixins.LateMixin;
 
 import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.relauncher.FMLLaunchHandler;
 import reobf.proghatches.main.MyMod;
 
 @LateMixin
@@ -50,6 +51,11 @@ public class LateMixinPlugin implements ILateMixinLoader {
         
         MixinPlugin.retLate.add("part2.MixinProcessLogicDoNotCache");
         MyMod.newGTCache = true;
+        if (FMLLaunchHandler.side().isClient() && loadedMods.contains("guidenh"))
+            MixinPlugin.retLate.add("part2.MixinGuideTooltipWidth");
+        if (FMLLaunchHandler.side().isClient() && MixinPlugin.patternEncodingMixin
+            && loadedMods.contains("gtneverreset"))
+            MixinPlugin.retLate.add("MixinGTNRQuickTerminalTransfer");
         return MixinPlugin.retLate;
     }
 

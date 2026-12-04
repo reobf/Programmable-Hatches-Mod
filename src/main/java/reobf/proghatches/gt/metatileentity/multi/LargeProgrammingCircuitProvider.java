@@ -16,7 +16,6 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -859,52 +858,14 @@ int off=0;
     // ArrayList<ItemStack> toReturn = new ArrayList<>();
     private appeng.util.item.ItemList ret = new appeng.util.item.ItemList();
 
-    @SuppressWarnings({ "deprecation", "unchecked" })
     public static void shut(MTEMultiBlockBase thiz, String reason) {
-        if (shut == null) {
-
-            try {
-                Class.forName("gregtech.api.util.shutdown.ShutDownReason");
-                // 2.6.0+
-                MyMod.LOG.info("Use ShutDownReason");
-                // lazy-load class
-                Class<?> c = Class.forName(
-                    "reobf.proghatches.gt.metatileentity.multi.LargeProgrammingCircuitProvider$NewShutRunnable");
-                shut = (BiConsumer<MTEMultiBlockBase, String>) c.getConstructors()[0].newInstance();
-            } catch (Exception e) {
-                // 2.5.1
-                MyMod.LOG.info("ShutDownReason.class not found, use 0-arg stopMachine.");
-                shut = (a, s) -> {
-                    if (s == null) {
-                        a.criticalStopMachine();
-                        return;
-                    }
-                    a.stopMachine();
-                };
-            }
-
+        if (reason == null) {
+            thiz.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
+            return;
         }
-
-        shut.accept(thiz, reason);
+        thiz.stopMachine(new SimpleShutDownReason(reason, true));
     }
 
-    static public class NewShutRunnable implements BiConsumer<MTEMultiBlockBase, String> {
-
-        public NewShutRunnable() {}
-
-        // MTEMultiBlockBase thiz;
-        @Override
-        public void accept(MTEMultiBlockBase a, String reason) {
-            if (reason == null) {
-                a.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
-                return;
-            }
-            a.stopMachine(new SimpleShutDownReason(reason/* "proghatch.access_loop" */, true));
-        }
-
-    }
-
-    static public BiConsumer<MTEMultiBlockBase, String> shut;
     public int multiply = 1;
 
     @Override
@@ -1028,35 +989,37 @@ int off=0;
                 } catch (Exception e) {}
             }
 
-            int hash = providers.hashCode();
-            if (lasthash != hash || cacheState == CacheState.POWEROFF || cacheState == CacheState.CRASH) {
-                cacheState = CacheState.UPDATED;
-                forceUpdatePattern = true;
-            }
-            lasthash = hash;
-            boolean any = false;
-            if (cacheState.shouldCheck() && mMachine) {
-                if (aTick % 20 == ran) {
+            if (mStartUpCheck <= 0) {
+                int hash = providers.hashCode();
+                if (lasthash != hash || cacheState == CacheState.POWEROFF || cacheState == CacheState.CRASH) {
+                    cacheState = CacheState.UPDATED;
+                    forceUpdatePattern = true;
+                }
+                lasthash = hash;
+                boolean any = false;
+                if (cacheState.shouldCheck() && mMachine) {
+                    if (aTick % 20 == ran) {
 
-                    for (ICircuitProvider p : providers) {
-                        if (p.patternDirty()) {
-                            any = true;
-                            p.clearDirty();
+                        for (ICircuitProvider p : providers) {
+                            if (p.patternDirty()) {
+                                any = true;
+                                p.clearDirty();
+                            }
+
                         }
 
                     }
-
+                }
+                if (any || forceUpdatePattern) {
+                    cacheState = CacheState.DIRTY;
+                    forceUpdatePattern = !postEvent();
                 }
             }
-            if (any || forceUpdatePattern) {
-                forceUpdatePattern = false;
-                cacheState = CacheState.DIRTY;
-                postEvent();
-            }
         } else {
-            if (patternCache.size() > 0) postEvent();
+            boolean hadPatterns = !patternCache.isEmpty();
             patternCache.clear();
             cacheState = CacheState.POWEROFF;
+            if (hadPatterns) postEvent();
 
         }
 
@@ -1130,20 +1093,17 @@ int off=0;
 
     @MENetworkEventSubscribe
     public void powerChange(MENetworkPowerStatusChange w) {
-        // System.out.println("xxxxxxxxxxx1");
-        cacheState = CacheState.DIRTY;
+        forceUpdatePattern = true;
     }
 
     @MENetworkEventSubscribe
     public void powerChange(MENetworkChannelChanged w) {
-        // System.out.println("xxxxxxxxxxx2");
-        cacheState = CacheState.DIRTY;
+        forceUpdatePattern = true;
     }
 
     @MENetworkEventSubscribe
     public void powerChange(MENetworkChannelsChanged w) {
-        // System.out.println("xxxxxxxxxxx3");
-        cacheState = CacheState.DIRTY;
+        forceUpdatePattern = true;
     }
 
     @Override
@@ -1352,8 +1312,8 @@ int off=0;
 
     @Override
     public void gridChanged() {
-        // TODO Auto-generated method stub
         super.gridChanged();
+        forceUpdatePattern = true;
     }
 
     @Override
@@ -1598,7 +1558,7 @@ int off=0;
                 .syncedPanel("lpcp_parallel", true, (m, h) -> createParallelPanel(multiplySync));
 
             return super.createLeftPanelGapRow(parent, syncManager)
-                .child(new com.cleanroommc.modularui.widgets.ButtonWidget<>().onMousePressed(b -> {
+                .child(new com.cleanroommc.modularui.widgets.ButtonWidget<>().name("lpcp_open_parallel").onMousePressed(b -> {
                     if (!parallelPanel.isPanelOpen()) parallelPanel.openPanel();
                     else parallelPanel.closePanel();
                     return true;
@@ -1612,7 +1572,7 @@ int off=0;
                         t -> t.addLine(
                             com.cleanroommc.modularui.api.drawable.IKey
                                 .str(StatCollector.translateToLocal("proghatches.largepcp.parallel")))))
-                .child(new com.cleanroommc.modularui.widgets.CycleButtonWidget().stateCount(2)
+                .child(new com.cleanroommc.modularui.widgets.CycleButtonWidget().name("lpcp_cleanup").stateCount(2)
                     .value(
                         (com.cleanroommc.modularui.value.sync.IntSyncValue) new com.cleanroommc.modularui.value.sync.IntSyncValue(
                             () -> multiblock.removeStorageCircuit ? 1 : 0,
@@ -1634,7 +1594,7 @@ int off=0;
             com.cleanroommc.modularui.screen.ModularPanel p = new com.cleanroommc.modularui.screen.ModularPanel(
                 "lpcp_parallel");
             p.size(18 * 6 + 6, 18 + 6);
-            p.child(new com.cleanroommc.modularui.widgets.textfield.TextFieldWidget().value(multiplySync)
+            p.child(new com.cleanroommc.modularui.widgets.textfield.TextFieldWidget().name("lpcp_multiplier").value(multiplySync)
                 .formatAsInteger(true)
                 .numbersInt(1, Integer.MAX_VALUE)
                 .setTextColor(com.cleanroommc.modularui.utils.Color.WHITE.main)

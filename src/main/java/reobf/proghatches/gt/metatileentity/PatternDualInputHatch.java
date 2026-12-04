@@ -19,6 +19,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -101,6 +102,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.GTUtility;
+import reobf.proghatches.util.ChatComponentHatchNameSuffix;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch.DualInvBuffer;
@@ -109,7 +111,11 @@ import reobf.proghatches.gt.metatileentity.DualInputHatch.Net;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch.DA;
 import reobf.proghatches.gt.metatileentity.bufferutil.ItemStackG;
 import reobf.proghatches.gt.metatileentity.bufferutil.LongWrapper;
+import reobf.proghatches.gt.metatileentity.chance.ChanceData;
+import reobf.proghatches.gt.metatileentity.chance.ChanceMark;
 import reobf.proghatches.gt.metatileentity.util.IMultiplePatternPushable;
+import reobf.proghatches.gt.metatileentity.util.IDataCopyablePlaceHolder;
+import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import reobf.proghatches.gt.metatileentity.util.ISpecialOptimize;
 import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
 import com.cleanroommc.modularui.api.IPanelHandler;
@@ -359,7 +365,7 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
         return requestSource;
     }
 
-    private void refundAll() throws Exception {
+    void refundAll() throws Exception {
         markDirty();
         dirty = true;
         BaseActionSource src = getRequest();
@@ -395,7 +401,7 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
                             .storage()
                             .createFluidStack(fluidStack),
                         src);
-                    fluidStack.amount = 0;
+                    fluidStack.amount = rest == null ? 0 : (int) rest.getStackSize();
                 } ;
             } catch (Exception e) {
                 throw new RuntimeException(e);
@@ -416,22 +422,22 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
                 }
             })
             .forEach(consumer);;
-        consumer.accept(new Inv() {
 
-            @Override
-            ItemStack[] geti() {
+        syncInputViews();
+        var input = inputs();
+        for (int i = 0; i < input.items.length; i++) {
+            IAEItemStack stack = input.items[i];
+            if (stack != null && stack.getStackSize() > 0)
+                input.items[i] = Platform.poweredInsert(getProxy().getEnergy(), sg, stack.copy(), src);
+        }
+        IMEMonitor<IAEFluidStack> fluids = getProxy().getStorage().getFluidInventory();
+        for (int i = 0; i < input.fluids.length; i++) {
+            IAEFluidStack stack = input.fluids[i];
+            if (stack != null && stack.getStackSize() > 0)
+                input.fluids[i] = Platform.poweredInsert(getProxy().getEnergy(), fluids, stack.copy(), src);
+        }
+        input.refreshViews();
 
-                return mInventory;
-            }
-
-            @Override
-            FluidStack[] getf() {
-
-                return Arrays.stream(mStoredFluid)
-                    .map(s -> s.getFluid())
-                    .toArray(FluidStack[]::new);
-            }
-        });
 
     }
 
@@ -545,7 +551,7 @@ public int page() {
         saved = aNBT.getLong("saved");
         super.loadNBTData(aNBT);
         multiplier = aNBT.getIntArray("multiplier");
-        if (multiplier.length < 36) multiplier = new int[36];
+        if (multiplier.length < pattern.length) multiplier = Arrays.copyOf(multiplier, pattern.length);
         for (int i = 0; i < multiplier.length; i++) {
             multiplier[i] = Math.max(multiplier[i], 1);
         }
@@ -590,8 +596,7 @@ public int page() {
     @Override
     public NBTTagCompound getCopiedData(EntityPlayer player) {
         NBTTagCompound ret = super.getCopiedData(player);
-        // clone(): setIntArray keeps the array by reference, so the tag must not alias the live field
-        ret.setIntArray("multiplier", multiplier.clone());
+        ret.setTag("multiplier", IDataCopyablePlaceHolder.intsToTag(multiplier));
         ret.setBoolean("restrictToInt", restrictToInt);
         ret.setBoolean("allowopt", allowopt);
         ret.setBoolean("normalopt", normalopt);
@@ -604,7 +609,7 @@ public int page() {
         if (nbt == null || !getCopiedDataIdentifier(player)
             .equals(nbt.getString("type"))) return false;
         if (nbt.hasKey("multiplier")) {
-            int[] src = nbt.getIntArray("multiplier");
+            int[] src = IDataCopyablePlaceHolder.intsFromTag(nbt.getTag("multiplier"));
             for (int i = 0; i < Math.min(src.length, multiplier.length); i++) {
                 // loadNBTData applies the same floor: a 0 or negative multiplier is not usable
                 multiplier[i] = Math.max(src[i], 1);
@@ -625,10 +630,7 @@ public int page() {
     }
 
     private void clearInv() {
-
-        for (int i = 0; i < page()*16; i++) mInventory[i] = null;
-        for (int i = 0; i < this.fluidSlots(); i++) mStoredFluid[i].setFluid(null);;
-
+        clearInputBuffer();
     }
 
      boolean postMEPatternChange() {
@@ -669,6 +671,13 @@ public int page() {
     public int n = 1;
     public boolean skipActiveCheck;
 
+    public void setPatternMultiplier(int slot, int m) {
+        multiplier[slot] = Math.max(1, m);
+        markDirty();
+        onPatternChange();
+        refresh();
+    }
+
     @Override
     public boolean pushPattern(ICraftingPatternDetails patternDetails, InventoryCrafting table) {
         if (!isActive() && !skipActiveCheck) return false;
@@ -681,31 +690,11 @@ public int page() {
             }
         }
 
-        int items = 0;
-        int fluids = 0;
-        int size = table.getSizeInventory();
-        for (int i = 0; i < size; i++) {
-            ItemStack itemStack = table.getStackInSlot(i);
-            if (itemStack == null) continue;
-            if (itemStack.getItem() instanceof ItemFluidPacket) {
-                fluids++;
-                if (fluids > this.fluidSlots()) {
-                    clearInv();
-                    return false;
-                }
-
-                mStoredFluid[fluids - 1].setFluidDirect(ItemFluidPacket.getFluidStack(itemStack));
-
-            } else {
-                items++;
-                if (items > page()*16) {
-                    clearInv();
-                    return false;
-                }
-                mInventory[items - 1] = itemStack;
-
-            }
-        }
+        PushStaging staging = PushStaging
+            .logical(table, Math.min(itemLimit(), singleSlotLimit()), ix -> ix < page() * 16,
+                Math.min(fluidLimit(), singleSlotLimit()), fluidSlots());
+        if (staging == null) return false;
+        staging.stageInto(inputs());
         markDirty();
         dirty = true;
         // inv0.recordRecipeOrClassify(this.mStoredFluid, mInventory)
@@ -724,22 +713,27 @@ public int page() {
          * check=currentID; }
          */
 
-        DualInvBuffer theBuffer = /* ((BufferedDualInputHatch) master). */classifyForce();
+        ChanceData chance = ChanceMark.isMarked(patternDetails) ? ChanceData.of(patternDetails) : null;
+        DualInvBuffer theBuffer = classifyChance(chance);
+        if (theBuffer == null && chance != null) {
+            clearInputBuffer();
+            return false;
+        }
         if (theBuffer != null) {
             theBuffer.onChange();
+            if (chance != null) theBuffer.chancePush(patternDetails, 1);
         }
         justHadNewItems = true;
         return true;
     }
 
+    /** Files the staged inputs; a chance pattern lands only in a buffer of its own outputs. */
+    private DualInvBuffer classifyChance(ChanceData chance) {
+        return classifyWith(chance);
+    }
+
     private boolean isEmpty() {
-        for (ItemStack is : mInventory) {
-            if (is != null && is.stackSize > 0) return false;
-        }
-        for (FluidTank is : mStoredFluid) {
-            if (is.getFluidAmount() > 0) return false;
-        }
-        return true;
+        return isInputEmpty();
     }
 
     @Override
@@ -783,45 +777,42 @@ public int page() {
 
     @Override
     public String getName() {
-
         if (hasCustomName()) {
             return getCustomName();
         }
-        StringBuilder name = new StringBuilder();
-        if (getCrafterIcon() != null) {
-            name.append(getCrafterIcon().getDisplayName());
-        } else {
-            name.append(getLocalName());// getinventoryname()
+        ItemStack icon = getCrafterIcon();
+        String name = icon != null ? icon.getDisplayName() : getLocalName();
+        IChatComponent suffix = getNameSuffix();
+        return suffix == null ? name : name + suffix.getUnformattedText();
+    }
+
+    @Override
+    public String getRawName() {
+        if (hasCustomName()) {
+            return getCustomName();
         }
+        ItemStack icon = getCrafterIcon();
+        return icon != null ? icon.getUnlocalizedName() : getLocalName();
+    }
 
-        /*
-         * if (mInventory[SLOT_CIRCUIT] != null) { name.append(" - ");
-         * name.append(mInventory[SLOT_CIRCUIT].getItemDamage()); }
-         */
-
-        for (ItemStack is : this.shared.getDisplayItems()) {
-            name.append(" - ");
-
-            if (is.getItem() != GTUtility.getIntegratedCircuit(0)
-                .getItem()) {
-                name.append(is.getDisplayName());
-                if (is.getItemDamage() > 0) {
-                    name.append("@" + is.getItemDamage());
-                }
-            } else {
-                name.append(is.getItemDamage());
-            }
-
-            // if(is.stackSize>0){name.append("*"+is.stackSize);}
+    @Override
+    public IChatComponent getNameSuffix() {
+        if (hasCustomName()) {
+            return null;
         }
+        return ChatComponentHatchNameSuffix.of(shared.getDisplayItems(), shared.getDisplayFluid());
+    }
 
-        for (FluidStack is : this.shared.getDisplayFluid()) {
-            name.append(" - ");
-            name.append(is.getLocalizedName());
-            // if(is.amount>0){name.append("*"+is.amount);}
-        }
+    @Override
+    public ItemStack getSelfRep() {
+        return getStackForm(1);
+    }
 
-        return name.toString();
+    @Override
+    public ItemStack getDisplayRep() {
+        ItemStack rep = getCrafterIcon().copy();
+        if (hasCustomName()) rep.setStackDisplayName(getCustomName());
+        return rep;
     }
 
     @Override
@@ -1043,7 +1034,7 @@ public int page() {
                so = p.getOutput(craftingInv, world);
                if (so != null) {
                    so = so.copy();
-                   so.stackSize *= m;
+                   so.stackSize = (int) Math.min(Integer.MAX_VALUE, (long) so.stackSize * m);
                }
            }
            return so;
@@ -1096,30 +1087,26 @@ public int page() {
                 continue;
             }
 
-            if (patternItemCache[index] == pattern[index]) {// just compare
-                                                            // object id
-                craftingTracker.addCraftingOption(this, patternDetailCache[index]);
-                continue;
+            if (patternItemCache[index] != slot) {
+                patternItemCache[index] = slot;
+                patternDetailCache[index] = null;
+                ICraftingPatternDetails details = null;
+                try {
+                    details = ((ICraftingPatternItem) slot.getItem()).getPatternForItem(
+                        slot,
+                        this.getBaseMetaTileEntity()
+                            .getWorld());
+                } catch (Exception e) {}
+                if (details == null) {
+                    MyMod.LOG.warn(
+                        "Found an invalid pattern in slot " + index + " at " + getBaseMetaTileEntity().getCoords()
+                            + " in dim "
+                            + getBaseMetaTileEntity().getWorld().provider.dimensionId);
+                } else {
+                    patternDetailCache[index] = multiplier[index] == 1 ? details : new DA(details, multiplier[index]);
+                }
             }
-
-            ICraftingPatternDetails details = null;
-            try {
-                details = ((ICraftingPatternItem) slot.getItem()).getPatternForItem(
-                    slot,
-                    this.getBaseMetaTileEntity()
-                        .getWorld());
-            } catch (Exception e) {}
-            if (details == null) {
-                MyMod.LOG.warn(
-                    "Found an invalid pattern at " + getBaseMetaTileEntity().getCoords()
-                        + " in dim "
-                        + getBaseMetaTileEntity().getWorld().provider.dimensionId);
-                continue;
-            }
-            patternItemCache[index] = pattern[index];
-
-            patternDetailCache[index] = multiplier[index] == 1 ? details : new DA(details, multiplier[index]);
-            craftingTracker.addCraftingOption(this, patternDetailCache[index]);
+            if (patternDetailCache[index] != null) craftingTracker.addCraftingOption(this, patternDetailCache[index]);
 
         }
 
@@ -1292,31 +1279,11 @@ boolean allowopt=true;
             }
         }
 
-        int items = 0;
-        int fluids = 0;
-        int size = table.getSizeInventory();
-        for (int i = 0; i < size; i++) {
-            ItemStack itemStack = table.getStackInSlot(i);
-            if (itemStack == null) continue;
-            if (itemStack.getItem() instanceof ItemFluidPacket) {
-                fluids++;
-                if (fluids > this.fluidSlots()) {
-                    clearInv();
-                    return AZERO;
-                }
-
-                mStoredFluid[fluids - 1].setFluidDirect(ItemFluidPacket.getFluidStack(itemStack));
-
-            } else {
-                items++;
-                if (items > page()*16) {
-                    clearInv();
-                    return AZERO;
-                }
-                mInventory[items - 1] = itemStack;
-
-            }
-        }
+        PushStaging staging = PushStaging
+            .logical(table, Math.min(itemLimit(), singleSlotLimit()), ix -> ix < page() * 16,
+                Math.min(fluidLimit(), singleSlotLimit()), fluidSlots());
+        if (staging == null) return AZERO;
+        staging.stageInto(inputs());
         markDirty();
         dirty = true;
         // classify();
@@ -1330,7 +1297,12 @@ boolean allowopt=true;
          * check=currentID; }
          */
 
-        DualInvBuffer theBuffer = /* ((BufferedDualInputHatch) master). */classifyForce();
+        ChanceData chance = ChanceMark.isMarked(patternDetails) ? ChanceData.of(patternDetails) : null;
+        DualInvBuffer theBuffer = classifyChance(chance);
+        if (theBuffer == null && chance != null) {
+            clearInputBuffer();
+            return AZERO;
+        }
 
         // if(theBuffer!=null){
         suc++;
@@ -1352,44 +1324,23 @@ boolean allowopt=true;
                 , maxTodo);
 
             if (todo > 0) {
-                for (int ix = 0; ix < theBuffer.i; ix++) {
-                    // non-consumable: already unwrapped into the circuit region by programLocal(),
-                    // extra doses must not re-materialise the wrapper as a consumable (issue #331)
-                    if (theBuffer.isUnwrappedCircuitSlot(ix)) continue;
-                    if (theBuffer.mStoredItemInternalSingle[ix] != null) {
-                        if (theBuffer.mStoredItemInternal[ix] == null) {
-                            theBuffer.mStoredItemInternal[ix] = ItemStackG
-                                .neo(theBuffer.mStoredItemInternalSingle[ix].copy());
-                            theBuffer.mStoredItemInternal[ix].stackSize(0);// circuit?
-                        }
-                        theBuffer.mStoredItemInternal[ix]
-                            .stackSizeInc(new LongWrapper(theBuffer.mStoredItemInternalSingle[ix].stackSize *1L* todo));
-                    }
-                }
-
-                for (int ix = 0; ix < theBuffer.f; ix++) {
-                    if (theBuffer.mStoredFluidInternalSingle[ix].getFluidAmount() > 0) {
-                        if (theBuffer.mStoredFluidInternal[ix].getFluidAmount() <= 0) {
-                            FluidStack zerof = theBuffer.mStoredFluidInternalSingle[ix].getFluid()
-                                .copy();
-                            zerof.amount = 0;
-                            theBuffer.mStoredFluidInternal[ix].setFluid(zerof);
-
-                        }
-                        theBuffer.mStoredFluidInternal[ix]
-                            .amountAcc(theBuffer.mStoredFluidInternalSingle[ix].getFluidAmount() * 1l * todo);
-                    }
-                }
-                theBuffer.nonempty=true;
+                addExtraRuns(theBuffer, todo);
                 suc += todo;
             }
             theBuffer.onChange();
+            if (chance != null) theBuffer.chancePush(patternDetails, suc);
         }
 
         saved += suc;
 
         justHadNewItems = true;
         return new int[] { suc };
+    }
+
+    @Override
+    PushStaging stageParts(List<PushStaging.Part> parts) {
+        return PushStaging.logicalParts(parts, Math.min(itemLimit(), singleSlotLimit()), ix -> ix < page() * 16,
+            Math.min(fluidLimit(), singleSlotLimit()), fluidSlots());
     }
 
     long saved;
@@ -1434,62 +1385,48 @@ public int getCircuitSlot() {
 
 	@Override
 	public void optimize(ItemStackMap<Pair<Object, Integer>> lookupMap) {
-		IInventory patternInv = this.getPatterns();
+		if (!optimizePatterns(getPatterns(), multiplier, normalopt, getBaseMetaTileEntity().getWorld(), lookupMap)) return;
+		markDirty();
+		onPatternChange();
+		refresh();
+	}
 
+	/** Applies the optimizer's shifts to the named slots: with normalopt to the pattern, otherwise to the multiplier. */
+	static boolean optimizePatterns(IInventory patternInv, int[] multiplier, boolean normalopt,
+		net.minecraft.world.World world, ItemStackMap<Pair<Object, Integer>> lookupMap) {
+		boolean changed = false;
 		for (int i = 0; i < patternInv.getSizeInventory(); i++) {
-			ItemStack stack = patternInv.getStackInSlot(i);
-
-			if (stack == null) {
-				continue;
+			ItemStack raw = patternInv.getStackInSlot(i);
+			if (raw == null) continue;
+			ItemStack key = raw;
+			if (multiplier[i] > 1) {
+				ICraftingPatternDetails details = null;
+				try {
+					details = ((ICraftingPatternItem) raw.getItem()).getPatternForItem(raw, world);
+				} catch (Exception ignored) {}
+				if (details == null) continue;
+				key = new DA(details, multiplier[i]).getPattern();
 			}
-			if(multiplier[i]>1){
-				stack=new PatternDualInputHatch.DA(
-						((ICraftingPatternItem)stack.getItem()).getPatternForItem(stack,this.getBaseMetaTileEntity().getWorld())
-						, multiplier[i]).getPattern();
-			}
-			/*if ((stack.getItem() instanceof ItemFakePattern) && (stack.hasTagCompound() == true)
-					&& (3 == stack.getTagCompound().getInteger("type"))) {
-				PatternDualInputHatch.DA parent = (DA) ((ItemFakePattern) stack.getItem()).getPatternForItem(stack,
-						null);
-				ICraftingPatternDetails wrapped = parent.p;
-
-				stack = wrapped.getPattern();
-			}*/
-			
-			
-
-			Pair<Object, Integer> pair = lookupMap.get(stack);
-			if (pair == null)
-				continue;
-			Integer bitMultiplier = pair.getValue();
-			if (bitMultiplier == 0)
-				return;
-			boolean isDividing = false;
-			if (bitMultiplier < 0) {
-				isDividing = true;
-				bitMultiplier = -bitMultiplier;
-			}
-			if(normalopt) {
-				 PatternMultiplierHelper.applyModification(stack, bitMultiplier);
-				 patternInv.setInventorySlotContents(i, stack);
-			}
-			else {
-			multiplier[i] = isDividing ? multiplier[i] >> bitMultiplier : multiplier[i] << bitMultiplier;
-			if (multiplier[i] <= 0) {
-				multiplier[i] = 1;
-			}
-			}
-			markDirty();
-			onPatternChange(); 
-			refresh();
-			/*
-			 * ItemStack sCopy = sdtack.copy();
-			 * pair.getKey().applyModification(sCopy, pair.getValue());
-			 * patternInv.setInventorySlotContents(i, sCopy);
-			 */
-
+			Pair<Object, Integer> pair = lookupMap.get(key);
+			if (pair == null || pair.getValue() == 0) continue;
+			int bits = pair.getValue();
+			if (normalopt) {
+				ItemStack modified = raw.copy();
+				PatternMultiplierHelper.applyModification(modified, bits);
+				patternInv.setInventorySlotContents(i, modified);
+			} else multiplier[i] = shiftMultiplier(multiplier[i], bits);
+			changed = true;
 		}
+		return changed;
+	}
 
+	/** The multiplier doubled or halved bits times, kept within int: shifts past the limit stop at the last fit. */
+	static int shiftMultiplier(int current, int bits) {
+		int base = Math.max(1, current);
+		if (bits < 0) return bits <= -31 ? 1 : Math.max(1, base >> -bits);
+		int k = Math.min(bits, 30);
+		while (k > 0 && ((long) base << k) > Integer.MAX_VALUE) k--;
+		return (int) ((long) base << k);
 	}
 	@Override
 	public void blacklist(ItemStackSet black) {
@@ -1506,7 +1443,7 @@ public int getCircuitSlot() {
 	//   page 3: batch multiplier op. (also hosts the refund button)
 	// Ported from the legacy MUI1 pattern window (createPatternWindow / addUIWidgets).
 
-	private com.cleanroommc.modularui.widgets.ButtonWidget<?> createRefundButton2(PanelSyncManager syncManager) {
+	protected com.cleanroommc.modularui.widgets.ButtonWidget<?> createRefundButton2(PanelSyncManager syncManager) {
 		InteractionSyncHandler refund = new InteractionSyncHandler().setOnMousePressed(data -> {
 			PatternDualInputHatch.this.dirty = true;
 			try {
@@ -1518,7 +1455,7 @@ public int getCircuitSlot() {
 		syncManager.syncValue("refund_all", refund);
 		return (com.cleanroommc.modularui.widgets.ButtonWidget<?>) new com.cleanroommc.modularui.widgets.ButtonWidget<>().syncHandler(refund)
 			.background(GTGuiTextures.BUTTON_STANDARD, GTGuiTextures.OVERLAY_BUTTON_EXPORT)
-			.tooltip(t -> t.addLine(IKey.str("Return all internally stored items back to AE")))
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.refund.tooltip")))
 			.size(16, 16);
 	}
 
@@ -1553,6 +1490,7 @@ public int getCircuitSlot() {
 			.tooltip(t -> t.addLine(
 				IKey.str(LangManager.translateToLocalFormatted("programmable_hatches.gt.pattern"))))
 			.size(16, 16)
+			.name("open_patterns")
 			.pos(getGUIWidth() - 18 - 3, 5 + 16 + 2 + 16 + 2));
 	}
 
@@ -1734,9 +1672,25 @@ public int getCircuitSlot() {
 		}
 	}
 
+	// Hooks for subclasses that reuse createPatternWindow2; the defaults keep the stock window.
+	protected boolean showMultiplierPages() {
+		return true;
+	}
+
+	protected com.cleanroommc.modularui.api.drawable.IDrawable[] patternSlotBackground(int slot) {
+		return new com.cleanroommc.modularui.api.drawable.IDrawable[] { GTGuiTextures.SLOT_ITEM_STANDARD };
+	}
+
+	/** Adds pages from index firstIndex on, with one tab each; returns the number of tabs added. */
+	protected int addExtraPatternWindowPages(PanelSyncManager syncManager, PagedWidget<?> paged, ParentWidget<?> tabs,
+		PagedWidget.Controller controller, int firstIndex) {
+		return 0;
+	}
+
 	protected ModularPanel createPatternWindow2(PanelSyncManager syncManager, IPanelHandler panelHandler) {
 		final int WIDTH = 18 * 4 + 6;     // page content width (4 slots wide)
 		final int HEIGHT = 18 * 9 + 6;
+		final boolean multPages = showMultiplierPages();
 		// Panel is content-width only; the right-side tabs protrude past its right edge.
 		// (Widening the panel area to wrap the tabs was rejected: the extra area is visually
 		// transparent but still part of the panel, so clicking that empty corner triggered a
@@ -1795,6 +1749,7 @@ public int getCircuitSlot() {
 		// server-side. Route each click through an InteractionSyncHandler (the click is
 		// synced to the server, where the action runs), mirroring the legacy MUI1
 		// com.cleanroommc.modularui.widgets.ButtonWidget.setOnClick behaviour which auto-synced clicks to the server.
+		if (multPages) {
 		page3.child(makeBatchButton(syncManager, "batch_x2", () -> {
 			for (int i = 0; i < 36; i++) {
 				multiplier[i] *= 2;
@@ -1802,7 +1757,7 @@ public int getCircuitSlot() {
 			}
 			refresh();
 		}).pos(3, 3)
-			.tooltip(t -> t.addLine(IKey.str("x2"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.multiply", 2))));
 		page3.child(IKey.str("x2")
 			.asWidget()
 			.pos(3 + 3, 3));
@@ -1810,7 +1765,7 @@ public int getCircuitSlot() {
 			for (int i = 0; i < 36; i++) multiplier[i] = 1;
 			refresh();
 		}).pos(3 + 16, 3)
-			.tooltip(t -> t.addLine(IKey.str("=1"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.set", 1))));
 		page3.child(IKey.str("=1")
 			.asWidget()
 			.pos(3 + 3 + 16, 3));
@@ -1821,7 +1776,7 @@ public int getCircuitSlot() {
 			}
 			refresh();
 		}).pos(3, 3 + 32)
-			.tooltip(t -> t.addLine(IKey.str("xN"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.multiply", () -> new Object[] { n }))));
 		page3.child(IKey.dynamic(() -> "x" + n)
 			.asWidget()
 			.pos(3 + 3, 3 + 32));
@@ -1829,7 +1784,7 @@ public int getCircuitSlot() {
 			for (int i = 0; i < 36; i++) multiplier[i] = n;
 			refresh();
 		}).pos(3 + 16, 3 + 32)
-			.tooltip(t -> t.addLine(IKey.str("=N"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.set", () -> new Object[] { n }))));
 		page3.child(IKey.dynamic(() -> "=" + n)
 			.asWidget()
 			.pos(3 + 3 + 16, 3 + 32));
@@ -1843,16 +1798,17 @@ public int getCircuitSlot() {
 			.formatAsInteger(true)
 			.numbersInt(Integer.MIN_VALUE, Integer.MAX_VALUE)
 			.setTextColor(com.cleanroommc.modularui.utils.Color.WHITE.main)
-			.tooltip(t -> t.addLine(IKey.str("N=")))
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.factor")))
 			.size(60, 18)
 			.pos(3, 3 + 32 + 18)
 			.background(GTGuiTextures.BACKGROUND_TEXT_FIELD));
 
 		// refund button, placed in the empty lower area of the batch op. page
 		page3.child(createRefundButton2(syncManager).pos(3, 3 + 32 + 18 + 18 + 4));
-		page3.child(IKey.str("Refund")
+		page3.child(IKey.lang("proghatches.pattern_window.refund")
 			.asWidget()
 			.pos(3 + 18, 3 + 32 + 18 + 18 + 4 + 4));
+		}
 
 		// shared handler: use one handler for pattern + display slots so shift-clicking
 		// a pattern doesn't transfer it between pattern slots instead of to player inv.
@@ -1885,6 +1841,7 @@ public int getCircuitSlot() {
 			// ItemSlot). PatternSlot takes getItemStackForNEI(0), which zeroes both, then draws the
 			// count itself. Item outputs were never affected - they carry no mFluidDisplayAmount.
 			// Fixes issue #329.
+			if (multPages) {
 			page2.child(new PatternSlot().slot(new ModularSlot(shared_handler, i).accessibility(false, false))
 				.pos((i % 4) * 18 + 3, (i / 4) * 18 + 3)
 				.background(GTGuiTextures.SLOT_ITEM_STANDARD));
@@ -1901,6 +1858,7 @@ public int getCircuitSlot() {
 				.setTextColor(com.cleanroommc.modularui.utils.Color.RED.main)
 				.pos((i % 4) * 18 + 3, (i / 4) * 18 + 3)
 				.size(18, 18));
+			}
 
 			// ---- page 1: interactive pattern slot + multiplier text overlay ----
 			// Same output-rendering fix as page 2, see the comment there (issue #329).
@@ -1911,7 +1869,7 @@ public int getCircuitSlot() {
 				.filter(itemStack -> panelHandler.isPanelOpen() && itemStack.getItem() instanceof ICraftingPatternItem)
 				.changeListener((newItem, onlyAmountChanged, client, init) -> onPatternChange()))
 				.pos((i % 4) * 18 + 3, (i / 4) * 18 + 3)
-				.background(GTGuiTextures.SLOT_ITEM_STANDARD));
+				.background(patternSlotBackground(i)));
 
 			// Multiplier label drawn on top of the slot. It must NOT take part in hit-testing:
 			// layered over the slot, a normal TextWidget sits above the slot in the hovered
@@ -1928,41 +1886,46 @@ public int getCircuitSlot() {
 				.size(18, 18));
 		}
 
+		ParentWidget<?> tabs = new com.cleanroommc.modularui.widgets.layout.Column().coverChildren()
+			.pos(WIDTH - 3, -1);
+		// First tab slot = GT++ heat-protection glove, used as a drag handle. It is a
+		// DragTab (forwards the drag to the panel by repositioning it live each frame, so
+		// no jump even though the tab protrudes outside the panel area), NOT a PageButton,
+		// so it moves the window and does not switch pages.
+		tabs.child(new DragTab()
+			.background(GuiTextures.TAB_RIGHT.get(-1, false), dragIcon)
+			.size(TAB_W, 28)
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.drag"))));
+		tabs.child(new PageButton(0, tabController).name("patterns_tab").tab(GuiTextures.TAB_RIGHT, 0)
+			.overlay(tab1)
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.patterns"))));
+		PagedWidget<?> paged = new PagedWidget<>().controller(tabController)
+			.pos(0, 0)
+			.size(WIDTH, HEIGHT);
+		paged.addPage(page1);
+		if (multPages) {
+			tabs.child(new PageButton(1, tabController).tab(GuiTextures.TAB_RIGHT, 0)
+				.overlay(tab2)
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.individual"))));
+			tabs.child(new PageButton(2, tabController).tab(GuiTextures.TAB_RIGHT, 0)
+				.overlay(tab3)
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.batch"))));
+			paged.addPage(page2);
+			paged.addPage(page3);
+		}
+		int tabCount = (multPages ? 4 : 2)
+			+ addExtraPatternWindowPages(syncManager, paged, tabs, tabController, multPages ? 3 : 1);
+
 		// Invisible backing behind the (protruding) tab strip, marked as an NEI/recipe-viewer
 		// exclusion area. The strip sits outside the panel's own area, so the panel's auto
 		// NEI exclusion doesn't cover it; this widget does. It draws nothing and clicks pass
 		// through to the tabs rendered on top of it.
 		builder.child(new com.cleanroommc.modularui.widget.Widget<>()
 			.pos(WIDTH - 3, -1)
-			.size(TAB_W, 28 * 4)
+			.size(TAB_W, 28 * tabCount)
 			.excludeAreaInRecipeViewer());
-
-		builder.child(new com.cleanroommc.modularui.widgets.layout.Column().coverChildren()
-			.pos(WIDTH - 3, -1)
-			// First tab slot = GT++ heat-protection glove, used as a drag handle. It is a
-			// DragTab (forwards the drag to the panel by repositioning it live each frame, so
-			// no jump even though the tab protrudes outside the panel area), NOT a PageButton,
-			// so it moves the window and does not switch pages.
-			.child(new DragTab()
-				.background(GuiTextures.TAB_RIGHT.get(-1, false), dragIcon)
-				.size(TAB_W, 28)
-				.tooltip(t -> t.addLine(IKey.str("Hold to drag"))))
-			.child(new PageButton(0, tabController).tab(GuiTextures.TAB_RIGHT, 0)
-				.overlay(tab1)
-				.tooltip(t -> t.addLine(IKey.str("Patterns"))))
-			.child(new PageButton(1, tabController).tab(GuiTextures.TAB_RIGHT, 0)
-				.overlay(tab2)
-				.tooltip(t -> t.addLine(IKey.str("Individual Multiplier Op."))))
-			.child(new PageButton(2, tabController).tab(GuiTextures.TAB_RIGHT, 0)
-				.overlay(tab3)
-				.tooltip(t -> t.addLine(IKey.str("Batch Multiplier Op.")))));
-
-		builder.child(new PagedWidget<>().controller(tabController)
-			.pos(0, 0)
-			.size(WIDTH, HEIGHT)
-			.addPage(page1)
-			.addPage(page2)
-			.addPage(page3));
+		builder.child(tabs);
+		builder.child(paged);
 
 		return builder;
 	}

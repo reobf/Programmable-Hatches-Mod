@@ -76,7 +76,10 @@ import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.GenericSyncValue;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.widget.ScrollWidget;
 import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ToggleButton;
@@ -84,6 +87,7 @@ import com.cleanroommc.modularui.widgets.slot.FluidSlot;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.glodblock.github.common.item.ItemFluidPacket;
+import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Table;
@@ -113,7 +117,22 @@ import com.gtnewhorizons.modularui.common.widget.SyncedWidget;
 import com.gtnewhorizons.modularui.common.widget.TextWidget;
 
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEFluidStack;
+import appeng.util.item.AEItemStack;
+import appeng.util.item.AEFluidStack;
+import reobf.proghatches.gt.metatileentity.util.AEInputBuffer;
+import reobf.proghatches.gt.metatileentity.util.AEInputItemHandler;
+import reobf.proghatches.gt.metatileentity.util.AEInputSlot;
+import reobf.proghatches.gt.metatileentity.util.AEInputFluidTank;
+import reobf.proghatches.gt.metatileentity.util.LongStacks;
 import appeng.api.util.DimensionalCoord;
+import reobf.proghatches.ae.TileChanceController;
+import reobf.proghatches.gt.metatileentity.chance.ChanceData;
+import reobf.proghatches.gt.metatileentity.chance.ChanceMark;
+import reobf.proghatches.gt.metatileentity.chance.ChanceTracker;
+import reobf.proghatches.gt.metatileentity.chance.ChanceView;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.relauncher.FMLLaunchHandler;
 import cpw.mods.fml.relauncher.Side;
@@ -290,6 +309,11 @@ public class BufferedDualInputHatch extends DualInputHatch
 		return (int) ((int) (32000 * Math.pow(2, mTier) / (mMultiFluid ? 4 : 1)));
 	}
 
+	@Override
+	public int getInventoryStackLimit() {
+		return (int) Math.min(super.getInventoryStackLimit(), Math.min(itemLimit(), singleSlotLimit()));
+	}
+
 	public long fluidLimit() {
 
 		return (int) ((int) (128000 * Math.pow(2, mTier) / (mMultiFluid ? 4 : 1)));
@@ -399,8 +423,8 @@ public class BufferedDualInputHatch extends DualInputHatch
 		public boolean nonempty;
 		protected FluidTankG[] mStoredFluidInternal;
 		protected ItemStackG[] mStoredItemInternal;
-		protected FluidTank[] mStoredFluidInternalSingle;
-		protected ItemStack[] mStoredItemInternalSingle;
+		protected IAEFluidStack[] mStoredFluidInternalSingle;
+		protected IAEItemStack[] mStoredItemInternalSingle;
 		public boolean recipeLocked;
 		public int i;
 		public int f;
@@ -412,35 +436,13 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 		// public boolean lock;
 		public boolean full() {
-			if(nonempty==false&&emptyopt)return false;
-			for (int index = 0; index < mStoredItemInternalSingle.length; index++) {
-				ItemStackG i = mStoredItemInternal[index];
-				ItemStack si = mStoredItemInternalSingle[index];
-				if (i != null) {
-					if (si != null && singleSlotLimit() - i.stackSize() < si.stackSize) {
-						return true;// over flow! count as full
-					}
 
-					if (i.stackSize() >= itemLimit()) {
-						return true;
-					}
-				}
-			}
+            if (!nonempty && emptyopt) return false;
+            for (int ix = 0; ix < i; ix++) if (itemCounted(ix)) return space() <= 0;
+            for (int ix = 0; ix < f; ix++) if (fluidCounted(ix)) return space() <= 0;
+            return false;
 
-			for (int index = 0; index < mStoredFluidInternalSingle.length; index++) {
-				FluidTankG i = mStoredFluidInternal[index];
-				FluidTank si = mStoredFluidInternalSingle[index];
-				if (si != null && singleSlotLimit() - i.getFluidAmount() < si.getFluidAmount()) {
-					return true;// over flow! count as full
-				}
-				if (i.getFluidAmount() >= fluidLimit()) {
-					return true;
-				}
-
-			}
-			return false;
-
-		}
+	}
 
 		public void updateSlots() {
 			nonempty=false;
@@ -448,108 +450,108 @@ public class BufferedDualInputHatch extends DualInputHatch
 				if ((mStoredItemInternal[i] != null && mStoredItemInternal[i].stackSize() <= 0)||mStoredItemInternal[i] == null) {
 					mStoredItemInternal[i] = null;
 				}else {nonempty=true;}
-			for (int i = 0; i < this.f; i++)
-				if (Optional.ofNullable(mStoredFluidInternal[i].getFluid()).filter(s -> s.amount == 0).isPresent()) {
-					mStoredFluidInternal[i].setFluid(null);
-				}else {nonempty=true;}
+			for (int i = 0; i < this.f; i++) {
+				FluidStack fluid = mStoredFluidInternal[i].getFluid();
+				if (fluid == null) continue;
+				if (fluid.amount <= 0) mStoredFluidInternal[i].setFluid(null);
+				else nonempty = true;
+			}
 
 		}
 
 		public NBTTagCompound toTag() {
 
-			NBTTagCompound tag = new NBTTagCompound();
-			//tag.setInteger("PID", PID);
-			for (int i = 0; i < mStoredFluidInternal.length; i++) {
-				if (mStoredFluidInternal[i] != null)
-					tag.setTag("mStoredFluidInternal" + i, mStoredFluidInternal[i].writeToNBT(new NBTTagCompound()));
-			}
-			for (int i = 0; i < mStoredFluidInternalSingle.length; i++) {
-				if (mStoredFluidInternalSingle[i] != null)
-					tag.setTag("mStoredFluidInternalSingle" + i,
-							mStoredFluidInternalSingle[i].writeToNBT(new NBTTagCompound()));
-			}
-			for (int i = 0; i < mStoredItemInternal.length; i++) {
-				if (mStoredItemInternal[i] != null)
-					tag.setTag("mStoredItemInternal" + i, writeToNBTG(mStoredItemInternal[i], new NBTTagCompound()));
-			}
-			for (int i = 0; i < mStoredItemInternalSingle.length; i++) {
-				if (mStoredItemInternalSingle[i] != null)
-					tag.setTag("mStoredItemInternalSingle" + i,
-							writeToNBT(mStoredItemInternalSingle[i], new NBTTagCompound()));
-			}
+            NBTTagCompound tag = new NBTTagCompound();
+            tag.setBoolean("aeRecipe", true);
+            for (int ix = 0; ix < mStoredFluidInternal.length; ix++)
+                tag.setTag("mStoredFluidInternal" + ix, mStoredFluidInternal[ix].writeToNBT(new NBTTagCompound()));
+            for (int ix = 0; ix < mStoredItemInternal.length; ix++)
+                if (mStoredItemInternal[ix] != null)
+                    tag.setTag("mStoredItemInternal" + ix, writeToNBTG(mStoredItemInternal[ix], new NBTTagCompound()));
+            for (int ix = 0; ix < f; ix++)
+                if (mStoredFluidInternalSingle[ix] != null)
+                    tag.setTag("mStoredFluidInternalSingle" + ix, LongStacks.write(mStoredFluidInternalSingle[ix]));
+            for (int ix = 0; ix < i; ix++)
+                if (mStoredItemInternalSingle[ix] != null)
+                    tag.setTag("mStoredItemInternalSingle" + ix, LongStacks.write(mStoredItemInternalSingle[ix]));
+            tag.setInteger("i", i);
+            tag.setInteger("f", f);
+            tag.setBoolean("recipeLocked", recipeLocked);
+            tag.setBoolean("lock", lock);
+            tag.setInteger("unlockDelay", unlockDelay);
+            if (chance != null) tag.setTag("chance", chance.toTag());
+            return tag;
 
-			tag.setInteger("i", i);
-			tag.setInteger("f", f);
-			tag.setBoolean("recipeLocked", recipeLocked);
-			tag.setBoolean("lock", lock);
-			tag.setInteger("unlockDelay", unlockDelay);
-			return tag;
-		}
+	}
 
 		public void fromTag(NBTTagCompound tag) {
 
-			//PID = tag.getInteger("PID");
-			if (mStoredFluidInternal != null) {
-				for (int i = 0; i < mStoredFluidInternal.length; i++) {
-					if (tag.hasKey("mStoredFluidInternal" + i)) {
-						mStoredFluidInternal[i].readFromNBT(tag.getCompoundTag("mStoredFluidInternal" + i));
-						if(mStoredFluidInternal[i].getFluidAmount()>0)nonempty=true;
-					}
-				}
-			}
-			if (mStoredFluidInternalSingle != null) {
-				for (int i = 0; i < mStoredFluidInternalSingle.length; i++) {
-					if (tag.hasKey("mStoredFluidInternalSingle" + i)) {
-						mStoredFluidInternalSingle[i].readFromNBT(tag.getCompoundTag("mStoredFluidInternalSingle" + i));
-					}
-				}
-			}
-			if (mStoredItemInternal != null) {
-				for (int i = 0; i < mStoredItemInternal.length; i++) {
-					if (tag.hasKey("mStoredItemInternal" + i)) {
-						mStoredItemInternal[i] = loadItemStackFromNBTG(tag.getCompoundTag("mStoredItemInternal" + i));
-						if(mStoredItemInternal[i]!=null&&mStoredItemInternal[i].stackSize()>0)nonempty=true;
-					}
-				}
-			}
-			if (mStoredItemInternalSingle != null) {
-				for (int i = 0; i < mStoredItemInternalSingle.length; i++) {
-					if (tag.hasKey("mStoredItemInternalSingle" + i)) {
-						mStoredItemInternalSingle[i] = loadItemStackFromNBT(
-								tag.getCompoundTag("mStoredItemInternalSingle" + i));
-					}
-				}
-			}
-			if (i == 0)
-				if (tag.getInteger("i") > 0)
-					i = tag.getInteger("i");
-			if (f == 0)
-				if (tag.getInteger("f") > 0)
-					f = tag.getInteger("f");
-			recipeLocked = tag.getBoolean("recipeLocked");
-			lock = tag.getBoolean("lock");
-			unlockDelay = tag.getInteger("unlockDelay");
-			if (recipeLocked) treeInsert(this); // rebuild the (transient) tree on load
-		}
+            treeRemove(this);
+            int savedItems = tag.hasKey("i") ? tag.getInteger("i") : i;
+            int savedFluids = tag.hasKey("f") ? tag.getInteger("f") : f;
+            int oldItems = Math.max(i, savedItems), oldFluids = Math.max(f, savedFluids);
+            if (oldItems != i || oldFluids != f) init(oldItems, oldFluids);
+            Arrays.fill(mStoredItemInternal, null);
+            Arrays.fill(mStoredItemInternalSingle, null);
+            Arrays.fill(mStoredFluidInternalSingle, null);
+            nonempty = false;
+            for (int ix = 0; ix < mStoredFluidInternal.length; ix++) {
+                mStoredFluidInternal[ix].setFluid(null);
+                if (tag.hasKey("mStoredFluidInternal" + ix))
+                    mStoredFluidInternal[ix].readFromNBT(tag.getCompoundTag("mStoredFluidInternal" + ix));
+            }
+            for (int ix = 0; ix < savedItems; ix++)
+                if (tag.hasKey("mStoredItemInternal" + ix))
+                    mStoredItemInternal[ix] = loadItemStackFromNBTG(tag.getCompoundTag("mStoredItemInternal" + ix));
+            // The non-consumable circuit region starts after the saved consumable slot count.
+            for (int ix = 0; ix < v; ix++)
+                if (tag.hasKey("mStoredItemInternal" + (savedItems + ix)))
+                    mStoredItemInternal[i + ix] = loadItemStackFromNBTG(tag.getCompoundTag("mStoredItemInternal" + (savedItems + ix)));
+            for (int ix = 0; ix < f; ix++) {
+                String key = "mStoredFluidInternalSingle" + ix;
+                if (!tag.hasKey(key)) continue;
+                NBTTagCompound data = tag.getCompoundTag(key);
+                if (tag.getBoolean("aeRecipe")) mStoredFluidInternalSingle[ix] = AEFluidStack.loadFluidStackFromNBT(data);
+                else {
+                    FluidStack legacy = FluidStack.loadFluidStackFromNBT(data);
+                    if (legacy != null) mStoredFluidInternalSingle[ix] = LongStacks.fluid(legacy, legacy.amount);
+                }
+            }
+            for (int ix = 0; ix < i; ix++) {
+                String key = "mStoredItemInternalSingle" + ix;
+                if (!tag.hasKey(key)) continue;
+                NBTTagCompound data = tag.getCompoundTag(key);
+                if (tag.getBoolean("aeRecipe")) mStoredItemInternalSingle[ix] = AEItemStack.loadItemStackFromNBT(data);
+                else {
+                    ItemStack legacy = loadItemStackFromNBT(data);
+                    if (legacy != null) mStoredItemInternalSingle[ix] = LongStacks.item(legacy, legacy.stackSize);
+                }
+            }
+            if (!tag.getBoolean("aeRecipe")) {
+                LongStacks.joinLegacyItems(mStoredItemInternalSingle, mStoredItemInternal);
+                LongStacks.joinLegacyFluids(mStoredFluidInternalSingle, mStoredFluidInternal);
+            }
+            recipeLocked = tag.getBoolean("recipeLocked");
+            lock = tag.getBoolean("lock");
+            unlockDelay = tag.getInteger("unlockDelay");
+            chance = tag.hasKey("chance") ? ChanceData.fromTag(tag.getCompoundTag("chance")) : null;
+            nonempty = !itemSideEmpty() || !fluidSideEmpty();
+            if (recipeLocked) treeInsert(this);
+
+	}
 
 		int v = 4;
 
 		int unlockDelay = 0;
 
-		/** Contiguous mirror of the recorded recipe's fluid singles (null = empty slot). */
-		FluidStack[] singleBack;
 
 		public void init(int item, int fluid) {
 			i = item;
 			f = fluid;
 			mStoredFluidInternal = initFluidTack(new FluidTankG[fluid]);
-			singleBack = new FluidStack[fluid];
-			mStoredFluidInternalSingle = new FluidTank[fluid];
-			for (int ix = 0; ix < fluid; ix++) {
-				mStoredFluidInternalSingle[ix] = new BackedFluidTank(singleBack, ix);
-			}
+			mStoredFluidInternalSingle = new IAEFluidStack[fluid];
 			mStoredItemInternal = new ItemStackG[item + v];
-			mStoredItemInternalSingle = new ItemStack[item];
+			mStoredItemInternalSingle = new IAEItemStack[item];
 		}
 
 		private FluidTankG[] initFluidTack(FluidTankG[] t) {
@@ -609,7 +611,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 * 0->not ready 1->ready 2->replaced
 		 */
 		public int clearRecipeIfNeeded() {
-			if (lock) {
+			if (lock || chanceHeld()) {
 				unlockDelay = 0;
 				return !recipeLocked ? 1 : 0;
 			}
@@ -633,14 +635,13 @@ public class BufferedDualInputHatch extends DualInputHatch
 				}
 
 				treeRemove(this); // prune BEFORE the recorded keys below are wiped
-				for (FluidTank ft : mStoredFluidInternalSingle) {
-					ft.setFluid(null);
-				}
+				Arrays.fill(mStoredFluidInternalSingle, null);
 				for (int ii = 0; ii < i; ii++) {
 					mStoredItemInternalSingle[ii] = null;
 
 				}
 				recipeLocked = false;
+				chance = null;
 				//PID = 0;
 				/*
 				 * if(detail!=null){ int index=inv0.indexOf(this); DualInvBuffer
@@ -699,30 +700,26 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 * classify() with less check, for better performance
 		 */
 		public void firstClassify(ListeningFluidTank[] fin, ItemStack[] iin,int hintf,int hinti) {
-			tickFirstClassify = currentTick();
-			for (int ix = 0; ix < Math.min(f,hintf); ix++) {
-				mStoredFluidInternal[ix]
-						.setFluid(Optional.ofNullable(fin[ix].getFluid()).map(FluidStack::copy).orElse(null));
-				fin[ix].setFluidDirect(null);
-				nonempty=true;
-			}
-			for (int ix = 0; ix < Math.min(i,hinti); ix++) {
-				mStoredItemInternal[ix] = ItemStackG
-						.neo(Optional.ofNullable(iin[ix]).map(ItemStack::copy).orElse(null));
-				iin[ix] = null;
-				nonempty=true;
-			}
-			/*
-			 * Long tick=tickFirstClassify+2;
-			 * if(!tick.equals(scheduled.peekFirst())) { scheduled.push(tick); }
-			 */
 
-			markJustHadNewItems();
-			onClassify();
-			programLocal();
-			onChange();
-			justHadNewItems = true;
-		}
+            tickFirstClassify = currentTick();
+            for (int ix = 0; ix < f; ix++) {
+                IAEFluidStack single = mStoredFluidInternalSingle[ix];
+                FluidStack type = single == null ? null : single.getFluidStack();
+                if (type != null) type.amount = 0;
+                mStoredFluidInternal[ix].setFluid(type);
+                if (single != null) mStoredFluidInternal[ix].amountAcc(single.getStackSize());
+            }
+            for (int ix = 0; ix < i; ix++)
+                mStoredItemInternal[ix] = LongStacks.itemGroup(mStoredItemInternalSingle[ix]);
+            inputs().clear();
+            nonempty = true;
+            markJustHadNewItems();
+            onClassify();
+            programLocal();
+            onChange();
+            justHadNewItems = true;
+
+	}
 
 		/**
 		 * True when slot ix of the recorded recipe is a programming-circuit wrapper (MyMod.progcircuit)
@@ -735,8 +732,33 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 * ordinary item in the buffer, and this predicate deliberately changes nothing there.
 		 */
 		boolean isUnwrappedCircuitSlot(int ix) {
-			ItemStack single = mStoredItemInternalSingle[ix];
+			IAEItemStack single = mStoredItemInternalSingle[ix];
 			return program && single != null && single.getItem() == MyMod.progcircuit;
+		}
+
+		boolean itemCounted(int ix) {
+			return LongStacks.amount(mStoredItemInternalSingle[ix]) > 0 && !isUnwrappedCircuitSlot(ix);
+		}
+
+		/** End (exclusive) of the consecutive recorded slots holding slot start's item; they share one capacity. */
+		int itemRun(int start) {
+			int end = start + 1;
+			if (!itemCounted(start)) return end;
+			while (end < i && itemCounted(end)
+				&& ChanceData.same(mStoredItemInternalSingle[start], mStoredItemInternalSingle[end])) end++;
+			return end;
+		}
+
+		boolean fluidCounted(int ix) {
+			return LongStacks.amount(mStoredFluidInternalSingle[ix]) > 0;
+		}
+
+		int fluidRun(int start) {
+			int end = start + 1;
+			if (!fluidCounted(start)) return end;
+			while (end < f && fluidCounted(end)
+				&& ChanceData.same(mStoredFluidInternalSingle[start], mStoredFluidInternalSingle[end])) end++;
+			return end;
 		}
 
 		private void programLocal() {
@@ -777,55 +799,133 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 */
 		public boolean inTree;
 
-		public boolean classify(ListeningFluidTank[] fin, ItemStack[] iin, boolean removeInputOnSuccess) {
-			int indexItem=-1;
-			int indexFluid=-1;
-			boolean hasJob = false;
-			for (int ix = 0; ix < f; ix++) {
-				if (fin[ix].getFluidAmount() > 0) {
-					hasJob = true;
-				}
-				int result;
-				if (0!=(result=fluidEquals(mStoredFluidInternalSingle[ix], fin[ix]))) {
-					if ((fin[ix].getFluidAmount() > 0 && mStoredFluidInternal[ix].getFluidAmount() > 0)
-							&& !fluidEqualsIngoreAmount(mStoredFluidInternal[ix], fin[ix])) {
-						return false;
-					}
-				} else {
-					return false;
-				}
-				//result is not 0 here, 
-				//if result==1 this is a non-empty slot (and might be the last non-empty slot), record it for further optimization
-				//if result==2 this is an empty slot, so ignore it
+		public ChanceData chance;
 
-				if(result==1)indexFluid=ix;
-
-			}
-			for (int ix = 0; ix < i; ix++) {
-				if (iin[ix] != null && iin[ix].stackSize > 0) {
-					hasJob = true;
-				}
-				if (ItemStack.areItemStacksEqual(mStoredItemInternalSingle[ix], iin[ix])) {
-					if ((iin[ix] != null && mStoredItemInternal[ix] != null)
-							&& !areItemStacksEqualIngoreAmount(mStoredItemInternal[ix].getStack(), iin[ix])) {
-						return false;
-					}
-				} else {
-					return false;
-				}
-				//recorded fluid equals current fluid here
-				//so they are both empty or non-empty, so check one of them will work
-				//if check passes 
-				//this is a non-empty slot (and might be the last non-empty slot), record it for further optimization
-				if(mStoredItemInternalSingle[ix]!=null)indexItem=ix;
-
-			}
-			if (!hasJob) {
-				return false;
-			}
-//System.out.println(indexItem+" "+indexFluid);
-			return accumulateMatched(fin, iin, removeInputOnSuccess, indexFluid, indexItem);
+		public BufferedDualInputHatch hatch() {
+			return BufferedDualInputHatch.this;
 		}
+
+		public boolean chanceHeld() {
+			return chance != null && chance.pending;
+		}
+
+		public void chancePush(ICraftingPatternDetails details, long copies) {
+			if (chance == null) chance = ChanceData.of(details);
+			chance.onPush(copies);
+			markDirty();
+		}
+
+		/** A buffer holding a chance pattern takes only pushes of a pattern with the same outputs, and only those. */
+		boolean chanceAccepts() {
+			ChanceData in = incomingChance;
+			return in == null ? chance == null : chance != null && chance.sameOutputs(in);
+		}
+
+		public List<IAEStack<?>> chanceContents() {
+			List<IAEStack<?>> list = new ArrayList<>();
+			for (int ix = 0; ix < i; ix++) if (mStoredItemInternal[ix] != null)
+				for (ItemStack s : mStoredItemInternal[ix].flat()) ChanceData.add(list, ChanceData.of(s));
+			for (int ix = 0; ix < f; ix++)
+				for (FluidStack s : mStoredFluidInternal[ix].flat()) ChanceData.add(list, ChanceData.of(s));
+			return list;
+		}
+
+		private List<Integer> chanceSlots(IAEStack<?> s) {
+			List<Integer> slots = new ArrayList<>();
+			if (s.isItem()) {
+				for (int ix = 0; ix < i; ix++) {
+					IAEItemStack single = mStoredItemInternalSingle[ix];
+					if (single != null && single.getStackSize() > 0 && !isUnwrappedCircuitSlot(ix)
+						&& ChanceData.same(s, single)) slots.add(ix);
+				}
+			} else {
+				for (int ix = 0; ix < f; ix++) {
+					IAEFluidStack single = mStoredFluidInternalSingle[ix];
+					if (single != null && single.getStackSize() > 0 && ChanceData.same(s, single)) slots.add(ix);
+				}
+			}
+			return slots;
+		}
+
+		private long chanceStored(int ix, boolean item) {
+			return item ? (mStoredItemInternal[ix] == null ? 0 : mStoredItemInternal[ix].stackSize())
+				: mStoredFluidInternal[ix].getFluidAmount();
+		}
+
+		/** How much of this input still fits in all of its slots together. */
+		public long chanceRoom(IAEStack<?> s) {
+			long room = 0;
+			for (int ix : chanceSlots(s)) room = ChanceData.sat(room,
+				Math.max(0, (s.isItem() ? itemLimit() : fluidLimit()) - chanceStored(ix, s.isItem())));
+			return room;
+		}
+
+		/** Adds a refill to the recorded recipe's slots, filling them in order up to the slot limit; all or nothing. */
+		public boolean chanceAdd(List<IAEStack<?>> stacks) {
+			for (IAEStack<?> s : stacks) if (chanceSlots(s).isEmpty()) return false;
+			for (IAEStack<?> s : stacks) {
+				List<Integer> slots = chanceSlots(s);
+				long limit = s.isItem() ? itemLimit() : fluidLimit();
+				long left = s.getStackSize();
+				for (int n = 0; n < slots.size() && left > 0; n++) {
+					int ix = slots.get(n);
+					long share = n == slots.size() - 1 ? left
+						: Math.min(left, Math.max(0, limit - chanceStored(ix, s.isItem())));
+					if (share <= 0) continue;
+					left -= share;
+					if (s.isItem()) {
+						if (mStoredItemInternal[ix] == null) {
+							ItemStack c = mStoredItemInternalSingle[ix].getItemStack();
+							c.stackSize = (int) Math.min(share, Integer.MAX_VALUE);
+							mStoredItemInternal[ix] = ItemStackG.neo(c);
+							if (share > Integer.MAX_VALUE)
+								mStoredItemInternal[ix].stackSizeInc(new LongWrapper(share - Integer.MAX_VALUE));
+						} else mStoredItemInternal[ix].stackSizeInc(new LongWrapper(share));
+					} else {
+						FluidStack c = mStoredFluidInternalSingle[ix].getFluidStack();
+						while (share > 0) {
+							c.amount = (int) Math.min(share, Integer.MAX_VALUE);
+							share -= c.amount;
+							mStoredFluidInternal[ix].fill(c.copy(), true);
+						}
+					}
+				}
+			}
+			nonempty = true;
+			tickFirstClassify = -1;
+			markJustHadNewItems();
+			onClassify();
+			onChange();
+			justHadNewItems = true;
+			markDirty();
+			if (getBaseMetaTileEntity() instanceof gregtech.api.interfaces.tileentity.IHasInventory inv)
+				inv.markInventoryBeenModified();
+			return true;
+		}
+
+		public boolean classify(ListeningFluidTank[] fin, ItemStack[] iin, boolean removeInputOnSuccess) {
+
+            if (!chanceAccepts() || !recipeLocked) return false;
+            AEInputBuffer input = inputs();
+            if (!recipeMatches(input.fluids, input.items, f, i)) return false;
+            if (space() <= 0) return false;
+            return accumulateMatched(fin, iin, removeInputOnSuccess, f - 1, i - 1);
+
+	}
+
+
+        private boolean recipeMatches(IAEFluidStack[] fluids, IAEItemStack[] items, int f, int i) {
+            for (int ix = 0; ix < Math.max(f, fluids.length); ix++)
+                if (!fluidSlotMatchesNoTag(ix < f ? mStoredFluidInternalSingle[ix] : null,
+                    ix < fluids.length ? fluids[ix] : null)) return false;
+            for (int ix = 0; ix < Math.max(i, items.length); ix++) {
+                IAEItemStack a = ix < i ? mStoredItemInternalSingle[ix] : null;
+                IAEItemStack b = ix < items.length ? items[ix] : null;
+                if (!itemSlotMatchesCheap(a, b) || (a != null &&
+                    !ItemStack.areItemStackTagsEqual(a.getItemStack(), b.getItemStack()))) return false;
+            }
+            return true;
+        }
 
 		/**
 		 * Tree-confirmed merge: the RecipeTree walk (cheap layers + item NBT layers) already proved
@@ -835,88 +935,58 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 * and adopts the recorded tag (accumulation fills from the recorded single anyway).
 		 */
 		public boolean classifyMatched(ListeningFluidTank[] fin, ItemStack[] iin, boolean removeInputOnSuccess) {
-			int indexFluid = -1;
-			int indexItem = -1;
-			for (int ix = 0; ix < f; ix++) if (mStoredFluidInternalSingle[ix].getFluid() != null) indexFluid = ix;
-			for (int ix = 0; ix < i; ix++) if (mStoredItemInternalSingle[ix] != null) indexItem = ix;
-			if (indexFluid < 0 && indexItem < 0) return false; // no recorded recipe: nothing to merge
-			return accumulateMatched(fin, iin, removeInputOnSuccess, indexFluid, indexItem);
-		}
+
+            if (!chanceAccepts() || space() <= 0) return false;
+            return accumulateMatched(fin, iin, removeInputOnSuccess, f - 1, i - 1);
+
+	}
 
 		/** The action phase shared by classify() and classifyMatched(): accumulate one dose, consume inputs. */
 		private boolean accumulateMatched(ListeningFluidTank[] fin, ItemStack[] iin, boolean removeInputOnSuccess,
 				int indexFluid, int indexItem) {
-			for (int ix = 0; ix < indexFluid+1; ix++) {
-				mStoredFluidInternal[ix].fill(mStoredFluidInternalSingle[ix].getFluid(), true);
-				if (removeInputOnSuccess)
-					fin[ix].setFluidDirect(null);
-				else if (fin[ix].getFluid() != null)
-					fin[ix].setFluidDirect(fin[ix].getFluid().copy());
-				nonempty=true;
-			}
-			for (int ix = 0; ix < indexItem+1; ix++) {
-				if (mStoredItemInternalSingle[ix] != null)
-					if (mStoredItemInternal[ix] == null)
-						mStoredItemInternal[ix] = ItemStackG.neo(mStoredItemInternalSingle[ix].copy());
-					else
-						mStoredItemInternal[ix].stackSizeInc(new LongWrapper( mStoredItemInternalSingle[ix].stackSize));
-				if (removeInputOnSuccess)
-					iin[ix] = null;
-				else if (iin[ix] != null)
-					iin[ix] = iin[ix].copy();
-				nonempty=true;
-			}
-			tickFirstClassify = -1;// make it instantly accessible
-			markJustHadNewItems();
 
-			/*
-			 * Integer check = detailmap.get(Recipe.fromBuffer(this, false));
-			 * if(check==null){ currentID++;
-			 * detailmap.put(Recipe.fromBuffer(this, true),currentID );
-			 * check=currentID; this.PID=check; }
-			 */
+            addExtraRuns(this, 1);
+            if (removeInputOnSuccess) inputs().clear();
+            tickFirstClassify = -1;
+            markJustHadNewItems();
+            onClassify();
+            if (program) programLocal();
+            onChange();
+            justHadNewItems = true;
+            return true;
 
-			onClassify();
-			if (program)
-				programLocal();
-			onChange();
-			justHadNewItems = true;
-			return true;
-		}
+	}
 
 		public boolean recordRecipeOrClassify(ListeningFluidTank[] fin, ItemStack[] iin) {
-			int readyToRecord = clearRecipeIfNeeded();
-			if (readyToRecord == 2) {
-				return false;
-			}
-			int indexi=-1;
-			int indexf=-1;
-			// clearRecipeIfNeeded();
-			if (recipeLocked == false && readyToRecord == 1) {
-				boolean actuallyFound = false;
-				for (int ix = 0; ix < f; ix++) {
-					if (fin[ix].getFluidAmount() > 0) {
-						indexf=ix;
-						actuallyFound = true;
-						mStoredFluidInternalSingle[ix].setFluid(fin[ix].getFluid());
-					}
-				}
-				for (int ix = 0; ix < i; ix++) {
-					if (iin[ix] != null) {
-						indexi=ix;
-						actuallyFound = true;
-						mStoredItemInternalSingle[ix] = iin[ix].copy();
-					}
-				}
-				recipeLocked = actuallyFound;
-				if (actuallyFound) {
-					treeInsert(this);
-					firstClassify(fin, iin,indexf+1,indexi+1);
-				}
-				return actuallyFound;
-			}
-			return false;
-		}
+
+            if (clearRecipeIfNeeded() != 1 || recipeLocked) return false;
+            AEInputBuffer input = inputs();
+            boolean found = false;
+            for (int ix = 0; ix < input.fluids.length; ix++) {
+                IAEFluidStack stack = input.fluids[ix];
+                if (LongStacks.amount(stack) > Math.min(fluidLimit(), singleSlotLimit())) return false;
+                if (ix >= f && stack != null) return false;
+                found |= LongStacks.amount(stack) > 0;
+            }
+            for (int ix = 0; ix < input.items.length; ix++) {
+                IAEItemStack stack = input.items[ix];
+                if (LongStacks.amount(stack) > Math.min(itemLimit(), singleSlotLimit())) return false;
+                if (ix >= i && stack != null) return false;
+                found |= LongStacks.amount(stack) > 0;
+            }
+            if (!found) return false;
+            for (int ix = 0; ix < f; ix++)
+                mStoredFluidInternalSingle[ix] = ix < input.fluids.length && input.fluids[ix] != null
+                    ? input.fluids[ix].copy() : null;
+            for (int ix = 0; ix < i; ix++)
+                mStoredItemInternalSingle[ix] = ix < input.items.length && input.items[ix] != null
+                    ? input.items[ix].copy() : null;
+            recipeLocked = true;
+            treeInsert(this);
+            firstClassify(fin, iin, f, i);
+            return true;
+
+	}
 
 		@Override
 		public ItemStack[] getItemInputs() {
@@ -928,6 +998,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 			 * 1]; bruh[before_size] = additional; System.arraycopy(condensed,
 			 * 0, bruh, 0, before_size); return bruh;
 			 */
+			ChanceTracker.visit(this);
 			ItemStack[] flat = flat(mStoredItemInternal);
 			// nonempty=false means "100% empty", so one empty SIDE is not enough: an item-only
 			// buffer used to be flagged false by getFluidInputs (and vice versa), making it
@@ -958,41 +1029,122 @@ public class BufferedDualInputHatch extends DualInputHatch
 		}
 
 		public int space() {
-			long ret = Long.MAX_VALUE;
-			boolean found = false;
-			for (int ix = 0; ix < i; ix++) {
 
-				if (mStoredItemInternalSingle[ix] != null && mStoredItemInternalSingle[ix].stackSize > 0) {
-					long now = 0;
-					if (mStoredItemInternal[ix] != null)
-						now = mStoredItemInternal[ix].stackSize();
-					long tmp = (itemLimit() - now) / mStoredItemInternalSingle[ix].stackSize;
-					if (tmp <= ret) {
-						ret = tmp;
-						found = true;
-					}
-				}
-			}
-			for (int ix = 0; ix < f; ix++) {
-
-				if (mStoredFluidInternalSingle[ix].getFluidAmount() > 0) {
-					long now = mStoredFluidInternal[ix].getFluidAmount();
-
-					long tmp = (fluidLimit() - now) / mStoredFluidInternalSingle[ix].getFluidAmount();
-					if (tmp <= ret) {
-						ret = tmp;
-						found = true;
-					}
-				}
-			}
-
-			if (found)
-				return (int) Math.min(ret, Integer.MAX_VALUE);
-			return 0;
-
-		}
+            long room = Long.MAX_VALUE;
+            boolean found = false;
+            long itemCap = Math.min(itemLimit(), singleSlotLimit());
+            for (int ix = 0; ix < i;) {
+                int end = itemRun(ix);
+                if (itemCounted(ix)) {
+                    long single = 0, now = 0, limit = 0;
+                    for (int k = ix; k < end; k++) {
+                        single = ChanceData.sat(single, mStoredItemInternalSingle[k].getStackSize());
+                        now = ChanceData.sat(now, mStoredItemInternal[k] == null ? 0 : mStoredItemInternal[k].stackSize());
+                        limit = ChanceData.sat(limit, itemCap);
+                    }
+                    room = Math.min(room, Math.max(0, limit - now) / single);
+                    found = true;
+                }
+                ix = end;
+            }
+            long fluidCap = Math.min(fluidLimit(), singleSlotLimit());
+            for (int ix = 0; ix < f;) {
+                int end = fluidRun(ix);
+                if (fluidCounted(ix)) {
+                    long single = 0, now = 0, limit = 0;
+                    for (int k = ix; k < end; k++) {
+                        single = ChanceData.sat(single, mStoredFluidInternalSingle[k].getStackSize());
+                        now = ChanceData.sat(now, mStoredFluidInternal[k].getFluidAmount());
+                        limit = ChanceData.sat(limit, fluidCap);
+                    }
+                    room = Math.min(room, Math.max(0, limit - now) / single);
+                    found = true;
+                }
+                ix = end;
+            }
+            return found ? (int) Math.min(room, Integer.MAX_VALUE) : 0;
 
 	}
+
+	}
+
+
+    private AEInputItemHandler longInputHandler;
+
+    @Override
+    public ItemStackHandler getInventoryHandler() {
+        if (longInputHandler == null) longInputHandler = new AEInputItemHandler(this,
+            () -> this instanceof PatternDualInputHatch ? Math.min(itemLimit(), singleSlotLimit()) : getInventoryStackLimit());
+        return longInputHandler;
+    }
+
+    @Override
+    public ModularSlot ModularSlot(com.cleanroommc.modularui.utils.item.IItemHandler handler, int index) {
+        if (handler instanceof AEInputItemHandler input && input.isInput(index)) return new AEInputSlot(input, index);
+        return super.ModularSlot(handler, index);
+    }
+
+    @Override
+    protected ItemSlot createInputItemSlot(int index) {
+        return new ItemSlot() {
+            @Override
+            @SideOnly(Side.CLIENT)
+            protected void drawSlotAmountText(int amount, String format) {
+                GuiDraw.drawStandardSlotAmountText(LongStacks.amount(inputs().items[index]), format, getArea());
+            }
+
+            @Override
+            public void buildTooltip(ItemStack stack, RichTooltip tooltip) {
+                super.buildTooltip(stack, tooltip);
+                if (stack != null) tooltip.addLine(java.text.NumberFormat.getIntegerInstance()
+                    .format(LongStacks.amount(inputs().items[index])));
+            }
+        };
+    }
+
+    @Override
+    protected FluidSlot createInputFluidSlot(int index) {
+        AEInputFluidTank tank = new AEInputFluidTank(this, index,
+            () -> this instanceof PatternDualInputHatch ? Math.min(fluidLimit(), singleSlotLimit())
+                : mStoredFluid[index].getCapacity());
+        return new FluidSlot() {
+            @Override
+            protected void addToolTip(RichTooltip tooltip) {
+                FluidStack fluid = tank.getFluid();
+                if (fluid != null) {
+                    tooltip.addFromFluid(fluid);
+                    tooltip.addLine(IKey.lang("modularui2.fluid.amount",
+                        java.text.NumberFormat.getIntegerInstance().format(tank.amount()),
+                        java.text.NumberFormat.getIntegerInstance().format(tank.capacity()), getUnit()));
+                    addAdditionalFluidInfo(tooltip, fluid);
+                } else tooltip.addLine(IKey.lang("modularui2.fluid.empty"));
+                tooltip.addLine(IKey.lang("modularui2.fluid.click_combined"));
+            }
+        }.syncHandler(new com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler(tank));
+    }
+
+    private AEInputBuffer longInputs;
+
+    public AEInputBuffer inputs() {
+        if (longInputs == null)
+            longInputs = new AEInputBuffer(mInventory, mStoredFluid, mInventory.length - 1);
+        return longInputs;
+    }
+
+    public void onInputChanged() {
+        dirty = true;
+        markDirty();
+        if (getBaseMetaTileEntity() instanceof gregtech.api.interfaces.tileentity.IHasInventory inventory)
+            inventory.markInventoryBeenModified();
+    }
+
+    public void syncInputViews() {
+        inputs().sync();
+    }
+
+    public void clearInputBuffer() {
+        inputs().clear();
+    }
 
 	int bufferNum;
 
@@ -1004,6 +1156,82 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 	// private long lastMark;
 	// avoid setting justHadNewItems to true every tick
+	/** The chance pattern being pushed while classifyForce files it; null for every other insertion. */
+	ChanceData incomingChance;
+
+	/** Asks the network's chance controller to refill every buffer whose remaining inputs cannot cover what it owes. */
+	void chanceTick() {
+		TileChanceController controller = null;
+		boolean looked = false;
+		for (DualInvBuffer b : inv0) {
+			ChanceData c = b.chance;
+			if (c == null || !c.pending) continue;
+			if (!looked) {
+				if (!ChanceTracker.online(this)) return;
+				controller = ChanceTracker.findController(this);
+				looked = true;
+			}
+			if (controller == null || c.fruitless()) {
+				c.pending = false;
+				c.clearDebt();
+				c.refilledRuns = 0;
+				c.idle = 0;
+				markDirty();
+				continue;
+			}
+			controller.tryRefill(this, b);
+		}
+	}
+
+	/** Files the staged inputs; a chance pattern lands only in a buffer of its own outputs. */
+	DualInvBuffer classifyWith(ChanceData chance) {
+		incomingChance = chance;
+		try {
+			return classifyForce();
+		} finally {
+			incomingChance = null;
+		}
+	}
+
+	ChanceView.Buffer chanceView(int ind) {
+		if (ind >= inv0.size() || inv0.get(ind).chance == null) return ChanceView.Buffer.NONE;
+		ChanceData c = inv0.get(ind).chance;
+		List<ChanceView.Out> outs = new ArrayList<>();
+		for (int j = 0; j < c.outputs.size(); j++) outs.add(new ChanceView.Out(ChanceView.Shown.of(c.outputs.get(j)),
+				c.debt[j], c.promised(j, c.refilledRuns)));
+		return new ChanceView.Buffer(c.pending, c.copies(c.refilledRuns), outs);
+	}
+
+	GenericSyncValue<ChanceView.Buffer, ?> chanceSync(PanelSyncManager syncManager, String key, int ind) {
+		ChanceView.Buffer[] client = { ChanceView.Buffer.NONE };
+		GenericSyncValue<ChanceView.Buffer, ?> v = GenericSyncValue.builder(ChanceView.Buffer.class)
+				.getter(() -> isRemote() ? client[0] : chanceView(ind)).setter(s -> client[0] = s)
+				.adapter(ChanceView.Buffer.ADAPTER).copyImmutable().build();
+		syncManager.syncValue(key, v);
+		return v;
+	}
+
+	static void chanceTooltip(RichTooltip t, ChanceView.Buffer v) {
+		if (!v.isChance()) return;
+		t.addLine(StatCollector.translateToLocal("proghatches.chance.buffer"));
+		for (ChanceView.Out o : v.outs) t.add(o.shown.icon().asIcon().size(8)).add(" " + StatCollector
+				.translateToLocalFormatted("proghatches.chance.expected", o.shown.name(), o.expected)).newLine();
+		if (v.copies > 0) {
+			t.addLine(StatCollector.translateToLocalFormatted("proghatches.chance.refilled", ChanceView.num(v.copies)));
+			for (ChanceView.Out o : v.outs) t.add(o.shown.icon().asIcon().size(8)).add(" " + StatCollector
+					.translateToLocalFormatted("proghatches.chance.refilled.item", o.shown.name(), ChanceView.num(o.refilled)))
+					.newLine();
+		}
+		if (v.pending) t.addLine(StatCollector.translateToLocal("proghatches.chance.pending"));
+	}
+
+	static com.cleanroommc.modularui.api.drawable.IDrawable chanceBadge(GenericSyncValue<ChanceView.Buffer, ?> status) {
+		return (context, x, y, w, h, theme) -> {
+			if (!status.getValue().isChance()) return;
+			GuiDraw.drawText("%", x + w - 6, y, 1, 0xFFE63C, true);
+		};
+	}
+
 	public void markJustHadNewItems() {
 		/*
 		 * long now=this.getBaseMetaTileEntity().getTimer();
@@ -1127,6 +1355,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 		super.onPostTick(aBaseMetaTileEntity, aTick);
 		if (aBaseMetaTileEntity.getWorld().isRemote)
 			return;
+		if (aTick % 20 == 7) chanceTick();
 
 		/*toDisconnect.forEach(s -> {
 			s.wrapped = null;
@@ -1211,7 +1440,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 			if (inv0.size() > bufferNum) {
 				boolean exfull = true;
 				for (int i = bufferNum; i < inv0.size(); i++) {
-					if (inv0.get(i).isEmpty()) {
+					if (inv0.get(i).isEmpty() && !inv0.get(i).chanceHeld()) {
 						// isEmpty() ignores recipeLocked: the buffer may leave inv0 with a recipe
 						// still recorded (delayed unlock) — prune it or the tree would keep serving
 						// a buffer that no longer exists
@@ -1232,12 +1461,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 							// to.fromTag(from.toTag());//TODO shallow copy
 							// instead
 							moveTo(from.mStoredFluidInternal, to.mStoredFluidInternal);
-							// CONTENT copy, not object copy: the single tanks are views bound to
-							// their owning buffer's singleBack mirror (see BackedFluidTank)
-							for (int mi = 0; mi < Math.min(from.mStoredFluidInternalSingle.length,
-								to.mStoredFluidInternalSingle.length); mi++) {
-								to.mStoredFluidInternalSingle[mi].setFluid(from.mStoredFluidInternalSingle[mi].getFluid());
-							}
+                            moveTo(from.mStoredFluidInternalSingle, to.mStoredFluidInternalSingle);
 							moveTo(from.mStoredItemInternal, to.mStoredItemInternal);
 							moveTo(from.mStoredItemInternalSingle, to.mStoredItemInternalSingle);
 							to.nonempty=true;
@@ -1250,6 +1474,8 @@ public class BufferedDualInputHatch extends DualInputHatch
 							to.recipeLocked = from.recipeLocked;
 							to.tickFirstClassify = from.tickFirstClassify;
 							to.unlockDelay = from.unlockDelay;
+							to.chance = from.chance;
+							from.chance = null;
 							if (to.recipeLocked) treeInsert(to);
 							inv0.remove(bufferNum);
 							break;
@@ -1411,6 +1637,127 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 	}
 
+	/**
+	 * Adds todo more runs of theBuffer's recorded single. Consecutive slots of one type share the amount and are filled
+	 * in order up to the slot limit. The caller guarantees todo <= theBuffer.space().
+	 */
+	void addExtraRuns(DualInvBuffer theBuffer, long todo) {
+
+        if (todo <= 0) return;
+        long itemCap = Math.min(itemLimit(), singleSlotLimit());
+        for (int ix = 0; ix < theBuffer.i;) {
+            int end = theBuffer.itemRun(ix);
+            if (theBuffer.itemCounted(ix)) {
+                long[] put = new long[end - ix];
+                for (int k = ix; k < end; k++)
+                    put[k - ix] = Math.multiplyExact(theBuffer.mStoredItemInternalSingle[k].getStackSize(), todo);
+                long[] now = new long[end - ix];
+                for (int k = ix; k < end; k++)
+                    now[k - ix] = theBuffer.mStoredItemInternal[k] == null ? 0 : theBuffer.mStoredItemInternal[k].stackSize();
+                spill(put, now, itemCap);
+                for (int k = ix; k < end; k++) {
+                    long n = put[k - ix];
+                    if (n <= 0) continue;
+                    ItemStackG stored = theBuffer.mStoredItemInternal[k];
+                    if (stored == null) theBuffer.mStoredItemInternal[k] =
+                        LongStacks.itemGroup(theBuffer.mStoredItemInternalSingle[k].copy().setStackSize(n));
+                    else stored.stackSizeInc(new LongWrapper(n));
+                }
+            }
+            ix = end;
+        }
+        long fluidCap = Math.min(fluidLimit(), singleSlotLimit());
+        for (int ix = 0; ix < theBuffer.f;) {
+            int end = theBuffer.fluidRun(ix);
+            if (theBuffer.fluidCounted(ix)) {
+                long[] put = new long[end - ix];
+                for (int k = ix; k < end; k++)
+                    put[k - ix] = Math.multiplyExact(theBuffer.mStoredFluidInternalSingle[k].getStackSize(), todo);
+                long[] now = new long[end - ix];
+                for (int k = ix; k < end; k++) now[k - ix] = theBuffer.mStoredFluidInternal[k].getFluidAmount();
+                spill(put, now, fluidCap);
+                for (int k = ix; k < end; k++) {
+                    long n = put[k - ix];
+                    if (n <= 0) continue;
+                    FluidTankG stored = theBuffer.mStoredFluidInternal[k];
+                    if (stored.getFluid() == null) {
+                        FluidStack type = theBuffer.mStoredFluidInternalSingle[k].getFluidStack();
+                        type.amount = 0;
+                        stored.setFluid(type);
+                    }
+                    stored.amountAcc(n);
+                }
+            }
+            ix = end;
+        }
+        theBuffer.nonempty = true;
+
+	}
+
+	/** Each slot of a run keeps its own share; what exceeds a slot's capacity moves to the run's other slots. */
+	static void spill(long[] put, long[] now, long cap) {
+		long over = 0;
+		for (int k = 0; k < put.length; k++) {
+			long room = Math.max(0, cap - now[k]);
+			if (put[k] > room) {
+				over += put[k] - room;
+				put[k] = room;
+			}
+		}
+		for (int k = 0; k < put.length && over > 0; k++) {
+			long room = Math.max(0, cap - now[k] - put[k]);
+			long add = Math.min(room, over);
+			put[k] += add;
+			over -= add;
+		}
+		if (over > 0) put[put.length - 1] += over;
+	}
+
+	/** One run cut into this hatch's input slots, or null if it does not fit them. */
+	PushStaging stageParts(List<PushStaging.Part> parts) {
+		return PushStaging.splitParts(parts, getInventoryStackLimit(), this::isValidSlot, getInventoryFluidLimit(),
+            mStoredFluid.length);
+	}
+
+	/**
+	 * Stages one run into the input slots, files it into a buffer and adds as many more runs as that buffer has
+	 * room for. A run no buffer can take is taken back out of the input slots.
+	 *
+	 * @return runs taken; 0 while the input slots are occupied or no buffer is free, -1 if one run does not fit
+	 *         the input slots
+	 */
+	long takeRuns(List<PushStaging.Part> run, long runs) {
+		return takeRuns(run, runs, null);
+	}
+
+	/** As above; a run of a marked pattern is booked as that pattern's copies. */
+	long takeRuns(List<PushStaging.Part> run, long runs, ICraftingPatternDetails details) {
+		if (runs <= 0 || isRemote() || !isInputEmpty()) return 0;
+		PushStaging st = stageParts(run);
+		if (st == null) return -1;
+		st.stageInto(inputs());
+		ChanceData chance = ChanceMark.isMarked(details) ? ChanceData.of(details) : null;
+		DualInvBuffer b = classifyWith(chance);
+		if (b == null) {
+			inputs().clear();
+			return 0;
+		}
+		markDirty();
+		dirty = true;
+		justHadNewItems = true;
+		long taken = 1;
+		if (runs > 1) {
+			long n = Math.min(runs - 1, Math.max(0, b.space()));
+			addExtraRuns(b, n);
+			taken += n;
+		}
+		if (chance != null) b.chancePush(details, taken);
+		b.onChange();
+		if (getBaseMetaTileEntity() instanceof gregtech.api.interfaces.tileentity.IHasInventory inv)
+			inv.markInventoryBeenModified();
+		return taken;
+	}
+
 	public DualInvBuffer classifyForce() {
 		if (isRemote())
 			return null;
@@ -1485,7 +1832,11 @@ public class BufferedDualInputHatch extends DualInputHatch
 		if (aNBT.hasKey("x") == false)
 			return;
 		dirty = aNBT.getBoolean("dirty");
-		int iex = aNBT.getInteger("exinvlen");
+		int iex = Math.max(0, aNBT.getInteger("exinvlen"));
+        while (inv0.size() > bufferNum) {
+            DualInvBuffer removed = inv0.remove(inv0.size() - 1);
+            treeRemove(removed);
+        }
 		boolean warn = false;
 		for (int i = 0; i < bufferNum + iex; i++) {
 			final int ii = i;
@@ -1521,10 +1872,18 @@ public class BufferedDualInputHatch extends DualInputHatch
 		// up (its consumers have been commented out for a long time) and the RecipeTree covers
 		// recipe identity now. Old saves load fine; the stale tags are simply dropped.
 		super.loadNBTData(aNBT);
+        longInputs = new AEInputBuffer(mInventory, mStoredFluid, mInventory.length - 1);
+        if (aNBT.hasKey("aeInputBuffer")) longInputs.load(aNBT.getCompoundTag("aeInputBuffer"));
+        else {
+            LongStacks.joinLegacyItems(longInputs.items, null);
+            LongStacks.joinLegacyFluids(longInputs.fluids, null);
+            longInputs.refreshViews();
+        }
 	}
 
 	@Override
 	public void saveNBTData(NBTTagCompound aNBT) {
+        NBTTagCompound input = inputs().save();
 		aNBT.setBoolean("dirty", dirty);
 		for (int i = 0; i < inv0.size(); i++)
 
@@ -1539,6 +1898,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 		aNBT.setInteger("preventSleep", preventSleep);
 
 		super.saveNBTData(aNBT);
+        aNBT.setTag("aeInputBuffer", input);
 	}
 
 	/*
@@ -1866,29 +2226,27 @@ public class BufferedDualInputHatch extends DualInputHatch
 			sub.setBoolean("locked", inv.recipeLocked);
 			sub.setBoolean("empty", inv.isEmpty());
 			//sub.setInteger("patternID", inv.PID);
-			RecipeTracker rt = new RecipeTracker();
-
 			sub.setString("lock_item",
 					IntStream.range(0, inv.mStoredItemInternalSingle.length)
 							.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredItemInternalSingle[ss]))
 							.filter(ss -> ss.holded != null).map(ss -> {
-								rt.track(ss.holded, inv.mStoredItemInternal[ss.index]);
-								return "#" + ss.index + ":" + ss.holded.getDisplayName() + "x" + ss.holded.stackSize;
+
+								return "#" + ss.index + ":" + ss.holded.getItemStack().getDisplayName() + "x" + ss.holded.getStackSize();
 							}).collect(StringBuilder::new, (a, b) -> a.append(((a.length() == 0) ? "" : "\n") + b),
 									(a, b) -> a.append(b))
 							.toString());
 			sub.setString("lock_fluid",
 					IntStream.range(0, inv.mStoredFluidInternalSingle.length)
 							.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredFluidInternalSingle[ss]))
-							.filter(ss -> ss.holded.getFluidAmount() > 0).map(ss -> {
-								rt.track(ss.holded, inv.mStoredFluidInternal[ss.index]);
-								return "#" + ss.index + ":" + ss.holded.getFluid().getLocalizedName() + "x"
-										+ ss.holded.getFluidAmount();
+							.filter(ss -> LongStacks.amount(ss.holded) > 0).map(ss -> {
+
+								return "#" + ss.index + ":" + ss.holded.getFluidStack().getLocalizedName() + "x"
+										+ ss.holded.getStackSize();
 							}).collect(StringBuilder::new, (a, b) -> a.append(((a.length() == 0) ? "" : "\n") + b),
 									(a, b) -> a.append(b))
 							.toString());
 
-			Copies copies = rt.result(inv.isEmpty());
+			Copies copies = getPossibleCopies(inv);
 			sub.setLong("copiesNum", copies.num);
 			sub.setLong("copiesDen", copies.den);
 		});
@@ -1988,85 +2346,35 @@ public class BufferedDualInputHatch extends DualInputHatch
 		}
 	}
 
-	private static class RecipeTracker {
 
-		boolean broken;
-		/** Ratio agreed on by every slot compared so far; null until the first one. */
-		Copies times;
-		boolean onceCompared;
-
-		public void track(@Nonnull ItemStack recipe, @Nullable ItemStackG mStoredItemInternal) {
-			if (recipe.getItem() instanceof ItemProgrammingCircuit) {
-				onceCompared = true;
-				return;
-			}
-			if (recipe.getItem() != (mStoredItemInternal == null ? null : mStoredItemInternal.getItem())) {
-				broken = true;
-				onceCompared = true;
-				return;
-			}
-			int a = recipe.stackSize;
-			long b = Optional.ofNullable(mStoredItemInternal).map(s -> s.stackSize()).orElse(0l);
-			track(a, b, false);
-		}
-
-		public void track(@Nonnull FluidTank recipe, @Nonnull FluidTankG storage) {
-			if (recipe.getFluid().getFluid() != Optional.of(storage).map(FluidTankG::getFluid).map(FluidStack::getFluid)
-					.orElse(null)) {
-				broken = true;
-				onceCompared = true;
-				return;
-			}
-
-			int a = recipe.getFluidAmount();
-			long b = storage.getFluidAmount();
-			track(a, b, false);
-		}
-
-		public void track(int a, long b, boolean ignoreEmpty) {
-			if (a == 0) {
-				broken = true;
-				return;
-				/* Actually impossible */}
-			if (b == 0) {
-				if (!ignoreEmpty)
-					broken = true;
-				return;
-			}
-			Copies t = Copies.of(b, a);
-			onceCompared = true;
-			if (times == null) {
-				times = t;
-			} else if (!times.sameAs(t)) {
-				broken = true; // this slot holds a different fraction of a single than the others
-			}
-		}
-
-		/** The verdict: BROKEN on inconsistency or when a non-empty buffer had nothing comparable. */
-		Copies result(boolean bufferEmpty) {
-			if (broken || (!onceCompared && !bufferEmpty)) return Copies.BROKEN;
-			return times == null ? Copies.ZERO : times;
-		}
-	}
-
-	public Copies getPossibleCopies(DualInvBuffer toCheck) {
-		DualInvBuffer inv = toCheck;
-		RecipeTracker rt = new RecipeTracker();
-
-		IntStream.range(0, inv.mStoredItemInternalSingle.length)
-				.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredItemInternalSingle[ss]))
-				.filter(ss -> ss.holded != null).forEach(ss -> {
-					rt.track(ss.holded, inv.mStoredItemInternal[ss.index]);
-				});
-
-		IntStream.range(0, inv.mStoredFluidInternalSingle.length)
-				.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredFluidInternalSingle[ss]))
-				.filter(ss -> ss.holded.getFluidAmount() > 0).forEach(ss -> {
-					rt.track(ss.holded, inv.mStoredFluidInternal[ss.index]);
-				});
-		return rt.result(inv.isEmpty());
-
-	}
+    public Copies getPossibleCopies(DualInvBuffer inv) {
+        if (inv.isEmpty()) return Copies.ZERO;
+        List<IAEStack<?>> required = new ArrayList<>(), actual = new ArrayList<>();
+        for (int ix = 0; ix < inv.i; ix++) {
+            IAEItemStack single = inv.mStoredItemInternalSingle[ix];
+            if (inv.isUnwrappedCircuitSlot(ix)) continue;
+            if (LongStacks.amount(single) > 0) ChanceData.add(required, single.copy());
+            ItemStackG stored = inv.mStoredItemInternal[ix];
+            if (stored != null && stored.stackSize() > 0)
+                ChanceData.add(actual, LongStacks.item(stored.getStack(), stored.stackSize()));
+        }
+        for (int ix = 0; ix < inv.f; ix++) {
+            IAEFluidStack single = inv.mStoredFluidInternalSingle[ix];
+            if (LongStacks.amount(single) > 0) ChanceData.add(required, single.copy());
+            FluidTankG stored = inv.mStoredFluidInternal[ix];
+            if (stored.getFluidAmount() > 0)
+                ChanceData.add(actual, LongStacks.fluid(stored.getFluid(), stored.getFluidAmount()));
+        }
+        Copies ratio = null;
+        for (IAEStack<?> single : required) {
+            int index = ChanceData.indexOf(actual, single);
+            if (index < 0) return Copies.BROKEN;
+            Copies next = Copies.of(actual.remove(index).getStackSize(), single.getStackSize());
+            if (ratio != null && !ratio.sameAs(next)) return Copies.BROKEN;
+            ratio = next;
+        }
+        return actual.isEmpty() ? (ratio == null ? Copies.ZERO : ratio) : Copies.BROKEN;
+    }
 
 	@Override
 	public void getWailaBody(ItemStack itemStack, List<String> currenttip, IWailaDataAccessor accessor,
@@ -2257,46 +2565,52 @@ public class BufferedDualInputHatch extends DualInputHatch
 		return super.endRecipeProcessingImpl(controller);
 	}
 
-	@Override
-	public void onBlockDestroyed() {
-		IGregTechTileEntity te = this.getBaseMetaTileEntity();
-		World aWorld = te.getWorld();
-		int aX = te.getXCoord();
-		short aY = te.getYCoord();
-		int aZ = te.getZCoord();
-		for (DualInvBuffer inv : this.inv0)
-			for (int i = 0; i < inv.mStoredItemInternal.length; i++) {
-				final ItemStackG tItem = inv.mStoredItemInternal[i];
-				if ((tItem != null) && (tItem.stackSize() > 0)) {
-					final EntityItem tItemEntity = new EntityItem(aWorld, aX + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F,
-							aY + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F, aZ + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F,
-							tItem.getStack());
 
-					tItemEntity.motionX = (XSTR_INSTANCE.nextGaussian() * 0.05D);
-					tItemEntity.motionY = (XSTR_INSTANCE.nextGaussian() * 0.25D);
-					tItemEntity.motionZ = (XSTR_INSTANCE.nextGaussian() * 0.05D);
-					aWorld.spawnEntityInWorld(tItemEntity);
-					tItem.stackSize(0);
-					inv.mStoredItemInternal[i] = null;
-				}
-			}
-		super.onBlockDestroyed();
-	}
+    @Override
+    public void onBlockDestroyed() {
+        syncInputViews();
+        for (DualInvBuffer buffer : inv0) {
+            for (int ix = 0; ix < buffer.mStoredItemInternal.length; ix++) {
+                ItemStackG stored = buffer.mStoredItemInternal[ix];
+                if (stored == null) continue;
+                for (ItemStack chunk : stored.flat()) dropInputChunk(chunk);
+                buffer.mStoredItemInternal[ix] = null;
+            }
+        }
+        AEInputBuffer input = inputs();
+        for (int ix = 0; ix < input.items.length; ix++) {
+            IAEItemStack stored = input.items[ix];
+            if (stored == null || !isValidSlot(ix) || !shouldDropItemAt(ix)) continue;
+            long left = stored.getStackSize();
+            while (left > 0) {
+                ItemStack chunk = stored.getItemStack();
+                chunk.stackSize = (int) Math.min(Integer.MAX_VALUE, left);
+                left -= chunk.stackSize;
+                dropInputChunk(chunk);
+            }
+            input.items[ix] = null;
+        }
+        input.refreshViews();
+        super.onBlockDestroyed();
+    }
+
+    private void dropInputChunk(ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0) return;
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        EntityItem drop = new EntityItem(tile.getWorld(), tile.getXCoord() + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F,
+            tile.getYCoord() + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F,
+            tile.getZCoord() + XSTR_INSTANCE.nextFloat() * 0.8F + 0.1F, stack.copy());
+        drop.motionX = XSTR_INSTANCE.nextGaussian() * 0.05D;
+        drop.motionY = XSTR_INSTANCE.nextGaussian() * 0.25D;
+        drop.motionZ = XSTR_INSTANCE.nextGaussian() * 0.05D;
+        tile.getWorld().spawnEntityInWorld(drop);
+        stack.stackSize = 0;
+    }
 
 	public boolean isInputEmpty() {
 
-		for (FluidTank f : mStoredFluid) {
-			if (f.getFluidAmount() > 0) {
-				return false;
-			}
-		}
-		for (ItemStack i : mInventory) {
+        return inputs().isEmpty();
 
-			if (i != null && i.stackSize > 0) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	/*
@@ -2398,72 +2712,52 @@ public class BufferedDualInputHatch extends DualInputHatch
 	 * any) is always in the input slot's own bucket; NBT is only deep-compared inside a bucket hit.
 	 */
 	static public int hashFluidSlotCheap(FluidStack fs) {
-		if (fs == null || fs.amount == 0) return 0;
-		return System.identityHashCode(fs.getFluid()) * 31 + fs.amount;
+
+        return hashFluidSlotCheap(fs == null ? null : LongStacks.fluid(fs, fs.amount));
+    }
+    static public int hashFluidSlotCheap(IAEFluidStack fs) {
+        if (fs == null || fs.getStackSize() == 0) return 0;
+        return System.identityHashCode(fs.getFluid()) * 31 + Long.hashCode(fs.getStackSize());
+
 	}
 
 	static public int hashItemSlotCheap(ItemStack s) {
-		if (s == null) return 0;
-		int h = System.identityHashCode(s.getItem());
-		h = h * 31 + Items.feather.getDamage(s);
-		h = h * 31 + s.stackSize;
-		return h;
-	}
 
-	/**
-	 * Recipe-single tank mirrored into one slot of the buffer's contiguous singleBack array; the
-	 * tank's own field stays the source of truth, only field assignments are mirrored (all of them
-	 * go through the overridden methods here — FluidTank.readFromNBT dispatches virtually to
-	 * setFluid). Same idea as BackedListeningFluidTank on the input side.
-	 */
-	static final class BackedFluidTank extends FluidTank {
+        return hashItemSlotCheap(s == null ? null : LongStacks.item(s, s.stackSize));
+    }
+    static public int hashItemSlotCheap(IAEItemStack s) {
+        if (s == null) return 0;
+        ItemStack type = s.getItemStack();
+        int h = System.identityHashCode(type.getItem());
+        h = h * 31 + Items.feather.getDamage(type);
+        return h * 31 + Long.hashCode(s.getStackSize());
 
-		private final FluidStack[] back;
-		private final int idx;
-
-		BackedFluidTank(FluidStack[] back, int idx) {
-			super(Integer.MAX_VALUE);
-			this.back = back;
-			this.idx = idx;
-		}
-
-		@Override
-		public void setFluid(FluidStack f) {
-			super.setFluid(f);
-			back[idx] = this.fluid;
-		}
-
-		@Override
-		public int fill(FluidStack resource, boolean doFill) {
-			try {
-				return super.fill(resource, doFill);
-			} finally {
-				back[idx] = this.fluid;
-			}
-		}
-
-		@Override
-		public FluidStack drain(int maxDrain, boolean doDrain) {
-			try {
-				return super.drain(maxDrain, doDrain);
-			} finally {
-				back[idx] = this.fluid;
-			}
-		}
 	}
 
 	/** Mirrors fluidEquals minus the tag comparison — never rejects anything fluidEquals accepts. */
 	static boolean fluidSlotMatchesNoTag(FluidStack fa, FluidStack fb) {
-		if (fa == null && fb == null) return true;
-		if ((fa == null ? 0 : fa.amount) != (fb == null ? 0 : fb.amount)) return false;
-		return fa == null || fb == null || fa.getFluid() == fb.getFluid();
+
+        return fluidSlotMatchesNoTag(fa == null ? null : LongStacks.fluid(fa, fa.amount),
+            fb == null ? null : LongStacks.fluid(fb, fb.amount));
+    }
+    static boolean fluidSlotMatchesNoTag(IAEFluidStack fa, IAEFluidStack fb) {
+        if (fa == null || fb == null) return fa == fb;
+        return fa.getStackSize() == fb.getStackSize() && fa.getFluid() == fb.getFluid();
+
 	}
 
 	/** The NBT-free half of ItemStack.areItemStacksEqual: null↔null, item, raw damage, stackSize. */
 	static boolean itemSlotMatchesCheap(ItemStack a, ItemStack b) {
-		if (a == null || b == null) return a == b;
-		return a.getItem() == b.getItem() && Items.feather.getDamage(a) == Items.feather.getDamage(b)
-			&& a.stackSize == b.stackSize;
+
+        return itemSlotMatchesCheap(a == null ? null : LongStacks.item(a, a.stackSize),
+            b == null ? null : LongStacks.item(b, b.stackSize));
+    }
+    static boolean itemSlotMatchesCheap(IAEItemStack a, IAEItemStack b) {
+        if (a == null || b == null) return a == b;
+        ItemStack av = a.getItemStack(), bv = b.getItemStack();
+        return av.getItem() == bv.getItem() && Items.feather.getDamage(av) == Items.feather.getDamage(bv)
+            && a.getStackSize() == b.getStackSize();
+
 	}
 
 	/** The tag half of ItemStack.areItemStacksEqual (null-safe deep equality). */
@@ -2506,7 +2800,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 			final byte sec;
 			final int slot;
-			/** FluidStack (A) / ItemStack (B) / NBTTagCompound or null (C). */
+			/** IAEFluidStack (A) / IAEItemStack (B) / NBTTagCompound or null (C). */
 			final Object key;
 			java.util.HashMap<Integer, java.util.ArrayList<Node>> children;
 			/** Recipes whose pair list ends exactly at this node. */
@@ -2533,15 +2827,14 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 *
 		 * @return pair count
 		 */
-		private static int enumerate(FluidStack[] fback, ItemStack[] items, int f, int i, int[] ck, byte[] sec,
+		private static int enumerate(IAEFluidStack[] fback, IAEItemStack[] items, int f, int i, int[] ck, byte[] sec,
 			int[] slot, Object[] content) {
 			int n = 0;
-			// fluids scan the contiguous backend mirror (see BackedListeningFluidTank/BackedFluidTank):
-			// NullScan hops the null runs; a non-null 0-amount stack just needs the follow-up check
+            // Skip empty logical slots; counts stay long throughout the tree.
 			for (int s = reobf.proghatches.util.NullScan.lastNonNull(fback, Math.min(f, fback.length) - 1); s >= 0;
 				s = s == 0 ? -1 : reobf.proghatches.util.NullScan.lastNonNull(fback, s - 1)) {
-				FluidStack fs = fback[s];
-				if (fs.amount == 0) continue;
+				IAEFluidStack fs = fback[s];
+				if (fs.getStackSize() == 0) continue;
 				sec[n] = SEC_FLUID;
 				slot[n] = s;
 				content[n] = fs;
@@ -2553,7 +2846,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 			// getLong under compressed oops; plain-loop fallback inside)
 			for (int s = reobf.proghatches.util.NullScan.lastNonNull(items, Math.min(i, items.length) - 1); s >= 0;
 				s = s == 0 ? -1 : reobf.proghatches.util.NullScan.lastNonNull(items, s - 1)) {
-				ItemStack st = items[s];
+				IAEItemStack st = items[s];
 				sec[n] = SEC_ITEM;
 				slot[n] = s;
 				content[n] = st;
@@ -2562,10 +2855,10 @@ public class BufferedDualInputHatch extends DualInputHatch
 			}
 			int itemsEnd = n;
 			for (int k = itemsStart; k < itemsEnd; k++) {
-				ItemStack st = (ItemStack) content[k];
+				IAEItemStack st = (IAEItemStack) content[k];
 				sec[n] = SEC_TAG;
 				slot[n] = slot[k];
-				content[n] = st.stackTagCompound;
+				content[n] = st.getItemStack().stackTagCompound;
 				n++;
 			}
 			return n;
@@ -2579,8 +2872,8 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 		private static boolean nodeMatches(Node n, byte sec, int slot, Object content) {
 			if (n.sec != sec) return false;
-			if (sec == SEC_FLUID) return n.slot == slot && fluidSlotMatchesNoTag((FluidStack) n.key, (FluidStack) content);
-			if (sec == SEC_ITEM) return n.slot == slot && itemSlotMatchesCheap((ItemStack) n.key, (ItemStack) content);
+			if (sec == SEC_FLUID) return n.slot == slot && fluidSlotMatchesNoTag((IAEFluidStack) n.key, (IAEFluidStack) content);
+			if (sec == SEC_ITEM) return n.slot == slot && itemSlotMatchesCheap((IAEItemStack) n.key, (IAEItemStack) content);
 			return tagMatches(n.key, content);
 		}
 
@@ -2591,7 +2884,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 			byte[] sec = new byte[cap];
 			int[] slot = new int[cap];
 			Object[] content = new Object[cap];
-			int n = enumerate(buf.singleBack, buf.mStoredItemInternalSingle, f, i, ck, sec, slot, content);
+			int n = enumerate(buf.mStoredFluidInternalSingle, buf.mStoredItemInternalSingle, f, i, ck, sec, slot, content);
 			if (n == 0) return; // nothing recorded: never inserted (recordRecipeOrClassify can't produce this)
 			Node cur = root;
 			for (int d = 0; d < n; d++) {
@@ -2622,7 +2915,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 			byte[] sec = new byte[cap];
 			int[] slot = new int[cap];
 			Object[] content = new Object[cap];
-			int n = enumerate(buf.singleBack, buf.mStoredItemInternalSingle, f, i, ck, sec, slot, content);
+			int n = enumerate(buf.mStoredFluidInternalSingle, buf.mStoredItemInternalSingle, f, i, ck, sec, slot, content);
 			Node[] chain = new Node[n + 1];
 			int[] cks = new int[n];
 			chain[0] = root;
@@ -2658,7 +2951,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 		 * tags), or null. Fails at the first divergence; pair 0 already compares the highest
 		 * occupied slot.
 		 */
-		public java.util.ArrayList<DualInvBuffer> lookup(FluidStack[] fin, ItemStack[] iin, int f, int i) {
+		public java.util.ArrayList<DualInvBuffer> lookup(IAEFluidStack[] fin, IAEItemStack[] iin, int f, int i) {
 			int cap = f + i + i;
 			int[] ck = new int[cap];
 			byte[] sec = new byte[cap];
@@ -2701,7 +2994,8 @@ public class BufferedDualInputHatch extends DualInputHatch
 	}
 
 	java.util.ArrayList<DualInvBuffer> treeLookup() {
-		return recipeTree.lookup(this.mStoredFluidBack, this.mInventory, this.mStoredFluid.length, this.mInventory.length - 1);
+		syncInputViews();
+        return recipeTree.lookup(inputs().fluids, inputs().items, mStoredFluid.length, mInventory.length - 1);
 	}
 
 	/**
@@ -2748,31 +3042,13 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 	public boolean isInputEmpty(BufferedDualInputHatch master) {
 
-		for (FluidTank f : master.mStoredFluid) {
-			if (f.getFluidAmount() > 0) {
-				return false;
-			}
-		}
-		for (ItemStack i : master.mInventory) {
+        return master.isInputEmpty();
 
-			if (i != null && i.stackSize > 0) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	public void clearInv(BufferedDualInputHatch master) {
 
-		for (FluidTank f : master.mStoredFluid) {
-			f.setFluid(null);
-		}
-		for (int i = 0; i < master.mInventory.length; i++) {
-
-			if (master.isValidSlot(i)) {
-				master.mInventory[i] = null;
-			}
-		}
+        master.clearInputBuffer();
 
 	}
 
@@ -2795,55 +3071,12 @@ public class BufferedDualInputHatch extends DualInputHatch
 			if (!isInputEmpty(master)) {
 				return false;
 			}
-			int i = 0;
-			int f = 0;
-			int ilimit = master.getInventoryStackLimit();
-			int flimit = master.getInventoryFluidLimit();
-			boolean isplit = master.disableLimited;
-			boolean fsplit = master.fluidLimit == 0;
-			for (int index = 0; index < table.getSizeInventory(); index++) {
-				ItemStack is = (table.getStackInSlot(index));
-				if (is == null)
-					continue;
-				is = is.copy();
-				if (is.getItem() instanceof ItemFluidPacket) {
-					FluidStack fs = ItemFluidPacket.getFluidStack(is);
-					if (fs == null) {
-						continue;
-					}
-					while (fs.amount > 0) {
-						if (f >= master.mStoredFluid.length) {
-							clearInv(master);
-							return false;
-						}
-						int tosplit = Math.min(fs.amount, flimit);
-						fs.amount -= tosplit;
-						if ((!fsplit) && fs.amount > 0) {
-							clearInv(master);
-							return false;
-						}
-						FluidStack splitted = new FluidStack(fs.getFluid(), tosplit);
-						master.mStoredFluid[f].setFluidDirect(splitted);
-						f++;
-					}
-
-				} else {
-					while (is.stackSize > 0) {
-						if (master.isValidSlot(i) == false) {
-							clearInv(master);
-							return false;
-						}
-						ItemStack splitted = is.splitStack(Math.min(is.stackSize, ilimit));
-						if ((!isplit) && is.stackSize > 0) {
-							clearInv(master);
-							return false;
-						}
-						master.mInventory[i] = splitted;
-						i++;
-					}
-				}
-
-			}
+			PushStaging staging = PushStaging.split(table, master.getInventoryStackLimit(), master.disableLimited,
+					master::isValidSlot, master.getInventoryFluidLimit(), master.fluidLimit == 0,
+					master.mStoredFluid.length);
+			if (staging == null)
+				return false;
+			staging.stageInto(master.inputs());
 			if (master instanceof BufferedDualInputHatch) {
 
 				DualInvBuffer buff = ((BufferedDualInputHatch) master).classifyForce();
@@ -3044,8 +3277,13 @@ public class BufferedDualInputHatch extends DualInputHatch
 		@Override
 		public void populateUI(ModularPanel builder, PosGuiData data, PanelSyncManager syncManager,
 				UISettings uiSettings) {
-			super.populateUI(builder, data, syncManager, uiSettings);
-			
+            super.populateUI(builder, data, syncManager, uiSettings);
+            syncManager.syncValue("long_input_contents", GenericSyncValue.builder(NBTTagCompound.class)
+                .getter(() -> inputs().save())
+                .setter(tag -> inputs().load(tag))
+                .adapter(com.cleanroommc.modularui.utils.serialization.ByteBufAdapters.NBT)
+                .copy(tag -> (NBTTagCompound) tag.copy()).build());
+
 			syncManager.syncedPanel("EX_Config", true, 
 					(manager, handler) -> createWindowEX2(manager));
 	
@@ -3123,18 +3361,23 @@ public class BufferedDualInputHatch extends DualInputHatch
 			//String sg="slot_group_buffer_"+id;
 			//syncManager.getSlotGroup(sg);
 			
-			final IPanelHandler panel = syncManager.syncedPanel("buffer_panel_sync_"+id, true, 
+			final IPanelHandler panel = syncManager.syncedPanel("buffer_panel_sync_"+id, true,
 					(manager, handler) -> createBufferWindow2(manager,id));
-	
+			GenericSyncValue<ChanceView.Buffer, ?> chance = chanceSync(syncManager, "sync_chance_" + id, id);
+
 			com.cleanroommc.modularui.widgets.ButtonWidget button=new com.cleanroommc.modularui.widgets.ButtonWidget<>()
+            .name("open_buffer_" + id)
 			.onMousePressed(s->{
 				panel.openPanel();
 				return panel.isPanelOpen();
 			})
-			.background(GTGuiTextures.BUTTON_STANDARD,OVERLAY_BUTTON_PLUS_LARGE)
-			.tooltipBuilder(s->{
+			.background(GTGuiTextures.BUTTON_STANDARD,OVERLAY_BUTTON_PLUS_LARGE, chanceBadge(chance))
+			.tooltipDynamic(s->{
 				s.addLine(LangManager.translateToLocalFormatted("programmable_hatches.gt.buffer", "" + id));
-			})	.size(BTN)
+				chanceTooltip(s, chance.getValue());
+			})
+			.tooltipAutoUpdate(true)
+			.size(BTN)
 			.pos(xoffset + BTN * (id % COLS), yoffset + BTN * (id / COLS));
 			
 			
@@ -3248,24 +3491,26 @@ public class BufferedDualInputHatch extends DualInputHatch
 			
 			
 			
+			GenericSyncValue<ChanceView.Buffer, ?> chance = chanceSync(syncManager, "sync_chance_" + ind, ind);
 			builder.child(new ToggleButton().value(new BooleanSyncValue(
 					()->inv0.get(ind).lock
 					,
 					s->{inv0.get(ind).lock=s;inv0.get(ind).clearRecipeIfNeeded();}
 					).allowC2S())
-                    .overlay(false, GTGuiTextures.OVERLAY_BUTTON_RECIPE_UNLOCKED)
-                    .overlay(true, GTGuiTextures.OVERLAY_BUTTON_RECIPE_LOCKED)
+                    .overlay(false, GTGuiTextures.OVERLAY_BUTTON_RECIPE_UNLOCKED, chanceBadge(chance))
+                    .overlay(true, GTGuiTextures.OVERLAY_BUTTON_RECIPE_LOCKED, chanceBadge(chance))
                     .size(16).pos(3+18*5, 3+18*3))
-			.tooltip(s->{
-				
+			.tooltipDynamic(s->{
 				s.addLine(StatCollector.translateToLocal("programmable_hatches.gt.lockbuffer"));
-				
+				chanceTooltip(s, chance.getValue());
 			})
-			
+			.tooltipAutoUpdate(true)
 			;
 			BooleanSyncValue recipeLocked;
 			syncManager.syncValue("sync_recipeLocked_"+ind, recipeLocked=new BooleanSyncValue(()->inv0.get(ind).recipeLocked).allowC2S());
 			builder.child(IKey.dynamic(() -> recipeLocked.getBoolValue() ? "§4Lock" : "§aIdle").asWidget()
+					.tooltipDynamic(s -> chanceTooltip(s, chance.getValue()))
+					.tooltipAutoUpdate(true)
 					.pos(3 + 18 * 5, 3 + 18 * 2).size(16));
 			
 			

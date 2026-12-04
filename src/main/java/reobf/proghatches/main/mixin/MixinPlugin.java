@@ -93,6 +93,8 @@ String cfg=
 
 ;
 public static boolean noEUMixin;
+/** Whether the programming toolkit's pattern-encoding mixins are on; LateMixinPlugin reads it for optional mods. */
+public static boolean patternEncodingMixin;
 static public ArrayList<String> retLate = new ArrayList<>();
 public static boolean loaded;
 //spotless:on
@@ -182,6 +184,10 @@ public static boolean loaded;
         retLate.add("MixinNoFuzzyForProgrammingCircuit");
         retLate.add("MixinHandleProgrammingOnRecipeStart");
         retLate.add("MixinCraftFromPatternTaskPatch");
+        retLate.add("MixinChancePatternEncode");
+        retLate.add("MixinChanceTrack");
+        retLate.add("MixinChanceRecipe");
+        retLate.add("ParallelHelperAccessor");
         retLate.add("MixinGolemCore");
         retLate.add("MixinGolem");
         // retLate.add("MixinStorageChangeEvent");
@@ -209,6 +215,7 @@ public static boolean loaded;
         retLate.add("part2.MixinNewDualInterface");
         retLate.add("part2.MixinMEOutput2CPU");
         retLate.add("part2.MixinDoNotSleep");
+        retLate.add("part2.MixinP2PInterfaceReuse");
         //retLate.add("part2.x");
         //retLate.add("part2.MixinCraftRevive");
         if (FMLLaunchHandler.side()
@@ -221,10 +228,8 @@ public static boolean loaded;
                 // if(ff)retLate.add("MixinPatternEncodingCiruitSpecialTreatment");
             	
             	//  wo/ fluid
-                retLate.add("MixinPatternEncodingCiruitSpecialTreatment2"); 
-                //  with fluid
-               //legacy
-                retLate.add("part2.MixinPatternEncodingCiruitSpecialTreatmentNeo");
+                retLate.add("MixinPatternEncodingCiruitSpecialTreatment2");
+                patternEncodingMixin = true;
                 
                 
             }

@@ -22,6 +22,7 @@ import gregtech.api.util.GTModHandler;
 import mcp.mobius.waila.api.IWailaRegistrar;
 import reobf.proghatches.Tags;
 import reobf.proghatches.ae.BlockAutoFillerMKII;
+import reobf.proghatches.ae.BlockChanceController;
 import reobf.proghatches.ae.BlockCraftingCondenser;
 import reobf.proghatches.ae.BlockCyclicPatternSubmitter;
 //import reobf.proghatches.ae.BlockFluidDiscretizerMKII;
@@ -38,6 +39,7 @@ import reobf.proghatches.ae.ItemPartStockingExportBus;
 import reobf.proghatches.ae.ItemPartStorageProxy;
 import reobf.proghatches.ae.ItemPartSubnetExciter;
 import reobf.proghatches.ae.TileAutoFillerMKII;
+import reobf.proghatches.ae.TileChanceController;
 import reobf.proghatches.ae.TileCraftingCondenser;
 import reobf.proghatches.ae.TileCyclicPatternSubmitter;
 //import reobf.proghatches.ae.TileFluidDiscretizerMKII;
@@ -67,12 +69,14 @@ import reobf.proghatches.eucrafting.ItemEUToken;
 import reobf.proghatches.eucrafting.ItemPartLazerP2P;
 import reobf.proghatches.item.ItemBadge;
 import reobf.proghatches.item.ItemBookTutorial;
+import reobf.proghatches.item.ItemChanceToolkit;
 import reobf.proghatches.item.ItemDedicatedCover;
 import reobf.proghatches.item.ItemFakePattern;
 import reobf.proghatches.item.ItemFixer;
 import reobf.proghatches.item.ItemFixer2;
 import reobf.proghatches.item.ItemMEPlunger;
 import reobf.proghatches.item.ItemProgrammingCircuit;
+import reobf.proghatches.item.ItemPatternGenerator;
 import reobf.proghatches.item.ItemProgrammingToolkit;
 import reobf.proghatches.item.ItemSmartArm;
 import reobf.proghatches.item.ItemUpgrades;
@@ -143,6 +147,14 @@ public class CommonProxy {
             MyMod.toolkit = new ItemProgrammingToolkit().setUnlocalizedName("prog_toolkit")
                 .setTextureName("NOTSET"),
             "prog_toolkit");
+        GameRegistry.registerItem(
+            MyMod.pattern_generator = new ItemPatternGenerator().setUnlocalizedName("pattern_generator")
+                .setTextureName("proghatches:pattern_generator"),
+            "pattern_generator");
+        GameRegistry.registerItem(
+            MyMod.chance_toolkit = new ItemChanceToolkit().setUnlocalizedName("chance_toolkit")
+                .setTextureName("NOTSET"),
+            "chance_toolkit");
         GameRegistry.registerItem(
             MyMod.smartarm = new ItemSmartArm().setUnlocalizedName("proghatches.smartarm")
                 .setTextureName("NOTSET"),
@@ -296,6 +308,12 @@ public class CommonProxy {
             ItemBlockTooltip.class,
             "autofillerMKII",
             new Object[] { "" });
+        GameRegistry.registerTileEntity(TileChanceController.class, "proghatches.chance_controller");
+        GameRegistry.registerBlock(
+            MyMod.chance_controller = new BlockChanceController(),
+            ItemBlockTooltip.class,
+            "chance_controller",
+            new Object[] { "" });
         /*GameRegistry.registerBlock(
                 MyMod.fd = new BlockFluidDiscretizerMKII(),
                 ItemBlockTooltip.class,
@@ -374,6 +392,7 @@ public class CommonProxy {
         appeng.crafting.v2.CraftingTreeSerializer.registerSerializable(
             reobf.proghatches.ae.FastCircuitTask.SERIAL_ID,
             reobf.proghatches.ae.FastCircuitTask.class);
+        reobf.proghatches.util.ChatComponentHatchNameSuffix.register();
 
     }
 

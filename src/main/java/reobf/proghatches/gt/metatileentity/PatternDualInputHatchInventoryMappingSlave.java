@@ -31,6 +31,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -40,6 +41,7 @@ import net.minecraftforge.fluids.FluidTank;
 
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.glodblock.github.common.item.ItemFluidPacket;
+import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import com.google.common.collect.HashBasedTable;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -126,6 +128,7 @@ import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import gregtech.api.modularui2.GTGuis;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.GTUtility;
+import reobf.proghatches.util.ChatComponentHatchNameSuffix;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.gui.modularui.util.PatternSlot;
 import mcp.mobius.waila.api.IWailaConfigHandler;
@@ -766,16 +769,14 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         if (m == null) {
             return getLocalName();
         }
-        StringBuilder name = new StringBuilder();
-        String masterName;
-        if (m instanceof IInterfaceViewable) {
-            masterName = ((IInterfaceViewable) m).getName();
-        } else {
-            masterName = Optional.ofNullable(m.getMachineCraftingIcon())
-                .map(ItemStack::getDisplayName)
-                .orElse(m.getLocalName() == null ? getLocalName() : m.getLocalName());
+        if (m instanceof IInterfaceViewable viewable) {
+            return viewable.getName() + "(Mapped)";
         }
-        name.append(masterName);
+        StringBuilder name = new StringBuilder();
+        name.append(
+            Optional.ofNullable(m.getMachineCraftingIcon())
+                .map(ItemStack::getDisplayName)
+                .orElse(m.getLocalName() == null ? getLocalName() : m.getLocalName()));
         name.append("(Mapped)");
         if (m.mInventory[m.getCircuitSlot()] != null) {
             name.append(" - ");
@@ -793,6 +794,69 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         }
 
         return name.toString();
+    }
+
+    @Override
+    public String getRawName() {
+        if (hasCustomName()) {
+            return getCustomName();
+        }
+        T m = getMaster();
+        if (m == null) {
+            return getLocalName();
+        }
+        if (m instanceof IInterfaceViewable viewable) {
+            return viewable.getRawName();
+        }
+        ItemStack icon = m.getMachineCraftingIcon();
+        return (icon != null ? icon : m.getStackForm(1)).getUnlocalizedName();
+    }
+
+    @Override
+    public IChatComponent getNameSuffix() {
+        if (hasCustomName()) {
+            return null;
+        }
+        T m = getMaster();
+        if (m == null) {
+            return null;
+        }
+        IChatComponent suffix = new ChatComponentText("");
+        if (m instanceof IInterfaceViewable viewable) {
+            IChatComponent master = viewable.getNameSuffix();
+            if (master != null) suffix.appendSibling(master);
+            suffix.appendText("(Mapped)");
+            return suffix;
+        }
+        suffix.appendText("(Mapped)");
+        ItemStack circuit = m.mInventory[m.getCircuitSlot()];
+        if (circuit != null) {
+            IChatComponent own = ChatComponentHatchNameSuffix.of(new ItemStack[] { circuit }, null);
+            if (own != null) suffix.appendSibling(own);
+        }
+        return suffix;
+    }
+
+    @Override
+    public ItemStack getSelfRep() {
+        return getStackForm(1);
+    }
+
+    @Override
+    public ItemStack getDisplayRep() {
+        T m = getMaster();
+        ItemStack rep;
+        if (m == null) {
+            rep = getStackForm(1);
+        } else if (m instanceof IInterfaceViewable viewable && viewable.getDisplayRep() != null) {
+            rep = viewable.getDisplayRep()
+                .copy();
+        } else {
+            ItemStack icon = m.getMachineCraftingIcon();
+            rep = (icon != null ? icon : m.getStackForm(1)).copy();
+        }
+        if (hasCustomName()) rep.setStackDisplayName(getCustomName());
+        return rep;
     }
 
     @Override
@@ -942,6 +1006,8 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
     }
 
     public boolean isInputEmpty(T master) {
+        if (master instanceof BufferedDualInputHatch buffered) return buffered.isInputEmpty();
+
 
         for (FluidTank f : master.mStoredFluid) {
             if (f.getFluidAmount() > 0) {
@@ -958,7 +1024,10 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
     }
 
     public void clearInv(T master) {
-
+        if (master instanceof BufferedDualInputHatch buffered) {
+            buffered.clearInputBuffer();
+            return;
+        }
         for (FluidTank f : master.mStoredFluid) {
             f.setFluid(null);
         }
@@ -988,54 +1057,11 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
                 return false;
             }
 
-            int i = 0;
-            int f = 0;
-            int ilimit = master.getInventoryStackLimit();
-            int flimit = master.getInventoryFluidLimit();
-            boolean isplit = master.disableLimited;
-            boolean fsplit = master.fluidLimit == 0;
-            for (int index = 0; index < table.getSizeInventory(); index++) {
-                ItemStack is = (table.getStackInSlot(index));
-                if (is == null) continue;
-                is = is.copy();
-                if (is.getItem() instanceof ItemFluidPacket) {
-                    FluidStack fs = ItemFluidPacket.getFluidStack(is);
-                    if (fs == null) {
-                        continue;
-                    }
-                    while (fs.amount > 0) {
-                        if (f >= master.mStoredFluid.length) {
-                            clearInv(master);
-                            return false;
-                        }
-                        int tosplit = Math.min(fs.amount, flimit);
-                        fs.amount -= tosplit;
-                        if ((!fsplit) && fs.amount > 0) {
-                            clearInv(master);
-                            return false;
-                        }
-                        FluidStack splitted = new FluidStack(fs.getFluid(), tosplit);
-                        master.mStoredFluid[f].setFluidDirect(splitted);
-                        f++;
-                    }
-
-                } else {
-                    while (is.stackSize > 0) {
-                        if (master.isValidSlot(i) == false) {
-                            clearInv(master);
-                            return false;
-                        }
-                        ItemStack splitted = is.splitStack(Math.min(is.stackSize, ilimit));
-                        if ((!isplit) && is.stackSize > 0) {
-                            clearInv(master);
-                            return false;
-                        }
-                        master.mInventory[i] = splitted;
-                        i++;
-                    }
-                }
-
-            }
+            PushStaging staging = PushStaging.split(table, master.getInventoryStackLimit(), master.disableLimited,
+                master::isValidSlot, master.getInventoryFluidLimit(), master.fluidLimit == 0, master.mStoredFluid.length);
+            if (staging == null) return false;
+            if (master instanceof BufferedDualInputHatch buffered) staging.stageInto(buffered.inputs());
+            else staging.stageInto(master.mInventory, master.mStoredFluid);
             if (master instanceof BufferedDualInputHatch) {
                 BufferedDualInputHatch m = (BufferedDualInputHatch) master;
 
@@ -1239,54 +1265,11 @@ public boolean playerConfigClient;
                 return AZERO;
             }
 
-            int i = 0;
-            int f = 0;
-            int ilimit = master.getInventoryStackLimit();
-            int flimit = master.getInventoryFluidLimit();
-            boolean isplit = master.disableLimited;
-            boolean fsplit = master.fluidLimit == 0;
-            for (int index = 0; index < table.getSizeInventory(); index++) {
-                ItemStack is = (table.getStackInSlot(index));
-                if (is == null) continue;
-                is = is.copy();
-                if (is.getItem() instanceof ItemFluidPacket) {
-                    FluidStack fs = ItemFluidPacket.getFluidStack(is);
-                    if (fs == null) {
-                        continue;
-                    }
-                    while (fs.amount > 0) {
-                        if (f >= master.mStoredFluid.length) {
-                            clearInv(master);
-                            return AZERO;
-                        }
-                        int tosplit = Math.min(fs.amount, flimit);
-                        fs.amount -= tosplit;
-                        if ((!fsplit) && fs.amount > 0) {
-                            clearInv(master);
-                            return AZERO;
-                        }
-                        FluidStack splitted = new FluidStack(fs.getFluid(), tosplit);
-                        master.mStoredFluid[f].setFluidDirect(splitted);
-                        f++;
-                    }
-
-                } else {
-                    while (is.stackSize > 0) {
-                        if (master.isValidSlot(i) == false) {
-                            clearInv(master);
-                            return AZERO;
-                        }
-                        ItemStack splitted = is.splitStack(Math.min(is.stackSize, ilimit));
-                        if ((!isplit) && is.stackSize > 0) {
-                            clearInv(master);
-                            return AZERO;
-                        }
-                        master.mInventory[i] = splitted;
-                        i++;
-                    }
-                }
-
-            }
+            PushStaging staging = PushStaging.split(table, master.getInventoryStackLimit(), master.disableLimited,
+                master::isValidSlot, master.getInventoryFluidLimit(), master.fluidLimit == 0, master.mStoredFluid.length);
+            if (staging == null) return AZERO;
+            if (master instanceof BufferedDualInputHatch buffered) staging.stageInto(buffered.inputs());
+            else staging.stageInto(master.mInventory, master.mStoredFluid);
             suc++;
             maxTodo--;
 
@@ -1309,35 +1292,7 @@ public boolean playerConfigClient;
                     int todo = Math.min(theBuffer.space(), maxTodo);
 
                     if (todo > 0) {
-                        for (int ix = 0; ix < theBuffer.i; ix++) {
-                            // non-consumable: already unwrapped into the circuit region by programLocal(),
-                            // extra doses must not re-materialise the wrapper as a consumable (issue #331)
-                            if (theBuffer.isUnwrappedCircuitSlot(ix)) continue;
-                            if (theBuffer.mStoredItemInternalSingle[ix] != null) {
-                                if (theBuffer.mStoredItemInternal[ix] == null) {
-                                    theBuffer.mStoredItemInternal[ix] = ItemStackG
-                                        .neo(theBuffer.mStoredItemInternalSingle[ix].copy());
-                                    theBuffer.mStoredItemInternal[ix].stackSize(0);// circuit?
-                                }
-                                theBuffer.mStoredItemInternal[ix]
-                                    .stackSizeInc(new LongWrapper(theBuffer.mStoredItemInternalSingle[ix].stackSize *1L* todo));
-                            }
-                        }
-
-                        for (int ix = 0; ix < theBuffer.f; ix++) {
-                            if (theBuffer.mStoredFluidInternalSingle[ix].getFluidAmount() > 0) {
-                                if (theBuffer.mStoredFluidInternal[ix].getFluidAmount() <= 0) {
-                                    FluidStack zerof = theBuffer.mStoredFluidInternalSingle[ix].getFluid()
-                                        .copy();
-                                    zerof.amount = 0;
-                                    theBuffer.mStoredFluidInternal[ix].setFluid(zerof);
-
-                                }
-                                theBuffer.mStoredFluidInternal[ix]
-                                    .amountAcc(theBuffer.mStoredFluidInternalSingle[ix].getFluidAmount() * 1l * todo);
-                            }
-                        }
-                        theBuffer.nonempty=true;
+                        m.addExtraRuns(theBuffer, todo);
                         suc += todo;
                     }
                     theBuffer.onChange();
@@ -1374,8 +1329,7 @@ public boolean playerConfigClient;
         ret.setInteger("masterZ", masterZ);
         ret.setBoolean("masterSet", masterSet);
         ret.setBoolean("additionalConnection", additionalConnection);
-        // clone: NBTTagIntArray keeps the array reference, never hand out the live field
-        ret.setIntArray("multiplier", multiplier.clone());
+        ret.setTag("multiplier", IDataCopyablePlaceHolder.intsToTag(multiplier));
         ret.setBoolean("allowopt", allowopt);
         ret.setBoolean("inherit", inherit);
         ret.setBoolean("normalopt", normalopt);
@@ -1398,7 +1352,7 @@ public boolean playerConfigClient;
         if (nbt.hasKey("multiplier")) {
             // copy into the existing (always >= 36 long) array, bounded, and re-apply loadNBTData's
             // Math.max(x, 1) sanitisation so a short/zeroed tag can never break the i < 36 loops
-            int[] src = nbt.getIntArray("multiplier");
+            int[] src = IDataCopyablePlaceHolder.intsFromTag(nbt.getTag("multiplier"));
             int n = Math.min(src.length, multiplier.length);
             for (int i = 0; i < n; i++) {
                 multiplier[i] = Math.max(src[i], 1);
@@ -1453,63 +1407,11 @@ public boolean playerConfigClient;
     boolean normalopt;
     @Override
 	public void optimize(ItemStackMap<Pair<Object, Integer>> lookupMap) {
-		IInventory patternInv = this.getPatterns();
-
-		for (int i = 0; i < patternInv.getSizeInventory(); i++) {
-			ItemStack stack = patternInv.getStackInSlot(i);
-
-			if (stack == null) {
-				continue;
-			}
-			if(multiplier[i]>1){
-				stack=new PatternDualInputHatch.DA(
-						((ICraftingPatternItem)stack.getItem()).getPatternForItem(stack,this.getBaseMetaTileEntity().getWorld())
-						, multiplier[i]).getPattern();
-			}
-			/*if ((stack.getItem() instanceof ItemFakePattern) && (stack.hasTagCompound() == true)
-					&& (3 == stack.getTagCompound().getInteger("type"))) {
-				PatternDualInputHatch.DA parent = (DA) ((ItemFakePattern) stack.getItem()).getPatternForItem(stack,
-						null);
-				ICraftingPatternDetails wrapped = parent.p;
-
-				stack = wrapped.getPattern();
-			}*/
-			
-			
-
-			Pair<Object, Integer> pair = lookupMap.get(stack);
-			if (pair == null)
-				continue;
-			Integer bitMultiplier = pair.getValue();
-			if (bitMultiplier == 0)
-				return;
-			boolean isDividing = false;
-			if (bitMultiplier < 0) {
-				isDividing = true;
-				bitMultiplier = -bitMultiplier;
-			}
-			
-			if(normalopt) {
-				 PatternMultiplierHelper.applyModification(stack, bitMultiplier);
-				 patternInv.setInventorySlotContents(i, stack);
-			}
-			else {
-			multiplier[i] = isDividing ? multiplier[i] >> bitMultiplier : multiplier[i] << bitMultiplier;
-			if (multiplier[i] <= 0) {
-				multiplier[i] = 1;
-			}
-			}
-			markDirty();
-			onPatternChange(); 
-			refresh();
-			/*
-			 * ItemStack sCopy = sdtack.copy();
-			 * pair.getKey().applyModification(sCopy, pair.getValue());
-			 * patternInv.setInventorySlotContents(i, sCopy);
-			 */
-
-		}
-
+		if (!PatternDualInputHatch.optimizePatterns(getPatterns(), multiplier, normalopt,
+			getBaseMetaTileEntity().getWorld(), lookupMap)) return;
+		markDirty();
+		onPatternChange();
+		refresh();
 	}
     @Override
 	public void blacklist(ItemStackSet black) {
@@ -1767,7 +1669,7 @@ public boolean playerConfigClient;
 			}
 			refresh();
 		}).pos(3, 3)
-			.tooltip(t -> t.addLine(IKey.str("x2"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.multiply", 2))));
 		page3.child(IKey.str("x2")
 			.asWidget()
 			.pos(3 + 3, 3));
@@ -1775,7 +1677,7 @@ public boolean playerConfigClient;
 			for (int i = 0; i < 36; i++) multiplier[i] = 1;
 			refresh();
 		}).pos(3 + 16, 3)
-			.tooltip(t -> t.addLine(IKey.str("=1"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.set", 1))));
 		page3.child(IKey.str("=1")
 			.asWidget()
 			.pos(3 + 3 + 16, 3));
@@ -1786,7 +1688,7 @@ public boolean playerConfigClient;
 			}
 			refresh();
 		}).pos(3, 3 + 32)
-			.tooltip(t -> t.addLine(IKey.str("xN"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.multiply", () -> new Object[] { n }))));
 		page3.child(IKey.dynamic(() -> "x" + n)
 			.asWidget()
 			.pos(3 + 3, 3 + 32));
@@ -1794,7 +1696,7 @@ public boolean playerConfigClient;
 			for (int i = 0; i < 36; i++) multiplier[i] = n;
 			refresh();
 		}).pos(3 + 16, 3 + 32)
-			.tooltip(t -> t.addLine(IKey.str("=N"))));
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.set", () -> new Object[] { n }))));
 		page3.child(IKey.dynamic(() -> "=" + n)
 			.asWidget()
 			.pos(3 + 3 + 16, 3 + 32));
@@ -1808,7 +1710,7 @@ public boolean playerConfigClient;
 			.formatAsInteger(true)
 			.numbersInt(Integer.MIN_VALUE, Integer.MAX_VALUE)
 			.setTextColor(com.cleanroommc.modularui.utils.Color.WHITE.main)
-			.tooltip(t -> t.addLine(IKey.str("N=")))
+			.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.factor")))
 			.size(60, 18)
 			.pos(3, 3 + 32 + 18)
 			.background(GTGuiTextures.BACKGROUND_TEXT_FIELD));
@@ -1904,16 +1806,16 @@ public boolean playerConfigClient;
 			.child(new PatternDualInputHatch.DragTab()
 				.background(GuiTextures.TAB_RIGHT.get(-1, false), dragIcon)
 				.size(TAB_W, 28)
-				.tooltip(t -> t.addLine(IKey.str("Hold to drag"))))
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.drag"))))
 			.child(new PageButton(0, tabController).tab(GuiTextures.TAB_RIGHT, 0)
 				.overlay(tab1)
-				.tooltip(t -> t.addLine(IKey.str("Patterns"))))
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.patterns"))))
 			.child(new PageButton(1, tabController).tab(GuiTextures.TAB_RIGHT, 0)
 				.overlay(tab2)
-				.tooltip(t -> t.addLine(IKey.str("Individual Multiplier Op."))))
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.individual"))))
 			.child(new PageButton(2, tabController).tab(GuiTextures.TAB_RIGHT, 0)
 				.overlay(tab3)
-				.tooltip(t -> t.addLine(IKey.str("Batch Multiplier Op.")))));
+				.tooltip(t -> t.addLine(IKey.lang("proghatches.pattern_window.batch")))));
 
 		builder.child(new PagedWidget<>().controller(tabController)
 			.pos(0, 0)

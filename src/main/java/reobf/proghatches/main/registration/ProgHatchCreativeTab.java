@@ -38,6 +38,7 @@ public class ProgHatchCreativeTab extends CreativeTabs {
             .forEach(p_78018_1_::add);
         p_78018_1_.add(new ItemStack(MyMod.fixer));
         p_78018_1_.add(new ItemStack(MyMod.toolkit));
+        p_78018_1_.add(new ItemStack(MyMod.pattern_generator));
         p_78018_1_.add(new ItemStack(MyMod.fixer2));
         for (int i = 0; i < 15; i++) {
             p_78018_1_.add(new ItemStack(MyMod.smartarm, 1, i));
@@ -57,6 +58,8 @@ public class ProgHatchCreativeTab extends CreativeTabs {
         p_78018_1_.add(new ItemStack(MyMod.upgrades, 1, 0));
         p_78018_1_.add(new ItemStack(MyMod.upgrades, 1, 1));
         p_78018_1_.add(new ItemStack(MyMod.upgrades, 1, 2));
+        p_78018_1_.add(new ItemStack(MyMod.upgrades, 1, 4));
+        p_78018_1_.add(new ItemStack(MyMod.upgrades, 1, 5));
         // p_78018_1_.add(new ItemStack(MyMod.alert, 1));
         p_78018_1_.add(new ItemStack(MyMod.lazer_p2p_part));
         p_78018_1_.add(new ItemStack(MyMod.ma_p2p_part));
@@ -97,6 +100,8 @@ public class ProgHatchCreativeTab extends CreativeTabs {
         p_78018_1_.add(new ItemStack(MyMod.ma_iface));
         p_78018_1_.add(new ItemStack(MyMod.circuit_interceptor));
         p_78018_1_.add(new ItemStack(MyMod.circuit_interceptor, 1, 1));
+        p_78018_1_.add(new ItemStack(MyMod.chance_toolkit));
+        p_78018_1_.add(new ItemStack(MyMod.chance_controller));
 
         p_78018_1_.add(new ItemStack(MyMod.cover, 1, 90));
         p_78018_1_.add(new ItemStack(MyMod.cover, 1, 91));

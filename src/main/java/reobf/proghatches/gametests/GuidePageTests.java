@@ -52,7 +52,7 @@ import reobf.proghatches.main.MyMod;
 @GameTestHolder(value = MyMod.MODID, templatePrefix = "chance", requiredMods = {"guidenh"})
 public class GuidePageTests {
 
-    private static final String[] LANGUAGES = { "zh_cn", "en_us" };
+    private static final String[] LANGUAGES = { "zh_cn", "en_us", "ru_ru" };
     private static final String[] PAGES = {
         "index.md", "cyclic_patterns.md", "programmed_inputs.md", "chance_sifter.md",
         "fluid_stocking.md", "large_provider.md", "recipe_map_inputs.md", "stock_control.md",

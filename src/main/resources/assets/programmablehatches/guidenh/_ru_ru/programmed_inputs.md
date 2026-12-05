@@ -67,12 +67,12 @@ NEI помечает нерасходуемые входы как NC. Рецеп
 
 В этом примере используется рецепт экструзии железного стержня.
 
-<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.metaitem.01:32351" fallbackText="Из 1 железного слитка с формой экструдера для стержня получаются 2 железных стержня. Форма помечена как NC." />
+<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.shape_extruder.rod:0" fallbackText="Из 1 железного слитка с формой экструдера для стержня получаются 2 железных стержня. Форма помечена как NC." />
 
 | Место | Предмет | Назначение |
 | --- | --- | --- |
-| Поставщик программирующих схем | Настоящий образец <ItemLink id='gregtech:gt.metaitem.01:32351' showIcon="left" /> | Хранит образец и предлагает создание соответствующей программирующей схемы |
-| Шаблон обработки в ME-интерфейсе | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:32351s,string_id:"gregtech:gt.metaitem.01"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | Передаёт настройку нужной формы с каждым набором входов |
+| Поставщик программирующих схем | Настоящий образец <ItemLink id='gregtech:gt.shape_extruder.rod:0' showIcon="left" /> | Хранит образец и предлагает создание соответствующей программирующей схемы |
+| Шаблон обработки в ME-интерфейсе | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:0s,string_id:"gregtech:gt.shape_extruder.rod"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | Передаёт настройку нужной формы с каждым набором входов |
 | Виртуальный слот люка | Настройка формы экструдера для стержня | Удовлетворяет требованию рецепта к NC-входу |
 
 Поставщик создаёт программирующую схему с записью предмета и его настройки. Настоящая форма остаётся в поставщике. Сеть расходует энергию AE на получение схемы. Люк расходует схему и записывает настройку в виртуальный слот. Значок показывает настройку, доступную механизму.

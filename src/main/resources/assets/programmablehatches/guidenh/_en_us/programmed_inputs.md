@@ -63,12 +63,12 @@ NEI marks non-consumable inputs with NC. The recipe uses these items as selector
 
 This example uses the iron rod extrusion recipe:
 
-<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.metaitem.01:32351" fallbackText="1 iron ingot with an Extruder Shape (Rod) makes 2 iron rods. The shape is marked NC." />
+<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.shape_extruder.rod:0" fallbackText="1 iron ingot with an Extruder Shape (Rod) makes 2 iron rods. The shape is marked NC." />
 
 | Location | Item | Purpose |
 | --- | --- | --- |
-| Programming Circuit Provider | A real <ItemLink id='gregtech:gt.metaitem.01:32351' showIcon="left" /> template | Retains the template and offers crafting for its programming circuit |
-| Processing pattern in the ME Interface | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:32351s,string_id:"gregtech:gt.metaitem.01"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | Carries the required shape configuration with each input set |
+| Programming Circuit Provider | A real <ItemLink id='gregtech:gt.shape_extruder.rod:0' showIcon="left" /> template | Retains the template and offers crafting for its programming circuit |
+| Processing pattern in the ME Interface | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:0s,string_id:"gregtech:gt.shape_extruder.rod"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | Carries the required shape configuration with each input set |
 | Hatch virtual slot | Extruder Shape (Rod) configuration | Matches the recipe's NC requirement |
 
 The provider produces a programming circuit that records the item and its configuration. The real shape stays in the provider. The network pays AE energy to obtain the circuit; the hatch consumes that circuit and writes its configuration into a virtual slot. Its icon represents the configuration available to the machine.

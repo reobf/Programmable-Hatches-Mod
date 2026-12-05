@@ -63,12 +63,12 @@ NEI 中标有 **NC** 的输入用于选择或匹配配方，实际加工保留�
 
 以下用铁杆配方演示：
 
-<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.metaitem.01:32351" fallbackText="1 个铁锭与挤压模具（杆）加工为 2 根铁杆，模具标记为 NC。" />
+<RecipeFor id="gregtech:gt.metaitem.01:23032" handlerId="gt.recipe.extruder" input="gregtech:gt.shape_extruder.rod:0" fallbackText="1 个铁锭与挤压模具（杆）加工为 2 根铁杆，模具标记为 NC。" />
 
 | 位置 | 放入什么 | 作用 |
 | --- | --- | --- |
-| 编程器电路提供器 | <ItemLink id='gregtech:gt.metaitem.01:32351' showIcon="left" /> 的真实物品模板 | 模板留在提供器，向 ME 提供对应编程器电路的合成 |
-| ME 接口中的加工样板 | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:32351s,string_id:"gregtech:gt.metaitem.01"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | 每份材料携带本次所需的模具配置 |
+| 编程器电路提供器 | <ItemLink id='gregtech:gt.shape_extruder.rod:0' showIcon="left" /> 的真实物品模板 | 模板留在提供器，向 ME 提供对应编程器电路的合成 |
+| ME 接口中的加工样板 | 1 <ItemLink id='minecraft:iron_ingot:0' showIcon="left" /> + 1 <ItemLink id='programmablehatches:prog_circuit:0:{targetCircuit:{Count:1b,Damage:0s,string_id:"gregtech:gt.shape_extruder.rod"}}' showIcon="left" /> → 2 <ItemLink id='gregtech:gt.metaitem.01:23032' showIcon="left" /> | 每份材料携带本次所需的模具配置 |
 | 仓室的虚拟槽 | 挤压模具（杆）的配置 | 机器用它匹配配方的 NC 输入 |
 
 提供器生成的是**记录物品与配置的编程器电路**。原模具留在提供器内，网络支付 AE 能量后取得电路；仓室消耗收到的电路，并写入虚拟槽。虚拟槽中的图标表示机器使用的配置。

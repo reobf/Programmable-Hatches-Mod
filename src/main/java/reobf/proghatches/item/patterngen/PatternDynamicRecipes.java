@@ -186,10 +186,18 @@ final class PatternDynamicRecipes {
         }
     }
 
+    /**
+     * The registry keys as stacks a pattern can hold. Vanilla's and Forge's Block/Item smelting registrations key
+     * their input with the wildcard damage, which matches any damage; such a key is listed as damage 0, a stack the
+     * furnace accepts for it. A key whose only NBT is the "*" wildcard has no concrete form and stays out.
+     */
     private static List<ItemStack> concreteInputs(Collection<ItemStack> keys) {
         List<ItemStack> inputs = new ArrayList<>();
-        for (ItemStack input : keys) {
-            if (enumerable(input)) inputs.add(input.copy());
+        for (ItemStack key : keys) {
+            if (key == null || key.getItem() == null) continue;
+            ItemStack input = key.copy();
+            if (input.getItemDamage() == OreDictionary.WILDCARD_VALUE) input.setItemDamage(0);
+            if (enumerable(input)) inputs.add(input);
         }
         // Deterministic order: the registries are hash maps, their iteration order is not stable.
         inputs.sort(Comparator.comparing(stack -> PatternIngredient.itemKey(stack, 1)));

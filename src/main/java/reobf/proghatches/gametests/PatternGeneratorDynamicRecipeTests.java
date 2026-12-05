@@ -46,6 +46,10 @@ public class PatternGeneratorDynamicRecipeTests {
             }
         }
         h.assertNotNull(cobblestone, "Cobblestone -> stone is listed");
+        h.assertEquals(
+            0,
+            cobblestone.inputs.get(0).item.getItemDamage(),
+            "Vanilla's wildcard smelting key is listed as damage 0, not the wildcard");
         h.assertNotNull(PatternGeneratorRecipes.encode(cobblestone, null, settings), "Furnace recipe encodes");
 
         List<String> firstOrder = collection.allIds();

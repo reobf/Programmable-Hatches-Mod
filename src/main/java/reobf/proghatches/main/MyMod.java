@@ -103,7 +103,6 @@ import gregtech.api.modularui2.GTGuis;
 import gregtech.api.net.GTPacketSendCoverData;
 
 import gregtech.common.blocks.BlockMachines;
-import kotlin.jvm.functions.Function1;
 import li.cil.oc.api.Driver;
 import li.cil.oc.server.machine.Machine;
 import reobf.proghatches.Tags;
@@ -600,59 +599,47 @@ public class MyMod {
 
     public static class bp2p {
 
+        /**
+         * Registers PH's tunnels with the BetterP2P inside AE2-NH: registerTunnel(definition, type, part class, factory).
+         * Its client proxy takes a tunnel's GUI icon from a part the factory makes, so the factories' parts carry the
+         * icons PH has always shown there.
+         */
         static void reg() {
-            com.projecturanus.betterp2p.CommonProxy p = BetterP2P.proxy;
-            if (p.getClass() == com.projecturanus.betterp2p.CommonProxy.class) try {
-                Method m = p.getClass()
-                    .getDeclaredMethod("registerTunnel", IItemDefinition.class, int.class, Class.class);
-                m.setAccessible(true);
-                m.invoke(p, new ItemDefinition(lazer_p2p_part, ActivityState.Enabled), 101, PartLazerP2P.class);
-                m.invoke(p, new ItemDefinition(ma_p2p_part, ActivityState.Enabled), 102, PartMAP2P.class);
-
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-            if (p instanceof com.projecturanus.betterp2p.ClientProxy) try {
-                Method m = p.getClass()
-                    .getDeclaredMethod(
-                        "registerTunnel",
-                        IItemDefinition.class,
-                        int.class,
-                        Class.class,
-                        Function1.class);
+            try {
+                Method m = com.projecturanus.betterp2p.CommonProxy.class.getDeclaredMethod(
+                    "registerTunnel",
+                    IItemDefinition.class,
+                    int.class,
+                    Class.class,
+                    java.util.function.Function.class);
                 m.setAccessible(true);
                 m.invoke(
-                    p,
+                    BetterP2P.proxy,
                     new ItemDefinition(lazer_p2p_part, ActivityState.Enabled),
                     101,
                     PartLazerP2P.class,
-                    new Function1() {
+                    (java.util.function.Function<ItemStack, PartLazerP2P>) s -> new PartLazerP2P(s) {
 
                         @Override
-                        public Object invoke(Object arg0) {
-
+                        public net.minecraft.util.IIcon getTypeTexture() {
                             return Blocks.stone.getIcon(0, 0);
                         }
                     });
-
                 m.invoke(
-                    p,
+                    BetterP2P.proxy,
                     new ItemDefinition(ma_p2p_part, ActivityState.Enabled),
                     102,
                     PartMAP2P.class,
-                    new Function1() {
+                    (java.util.function.Function<ItemStack, PartMAP2P>) s -> new PartMAP2P(s) {
 
                         @Override
-                        public Object invoke(Object arg0) {
-
+                        public net.minecraft.util.IIcon getTypeTexture() {
                             return MyMod.iohub.getIcon(0, BlockIOHub.magicNO_ma);
                         }
                     });
-
             } catch (Exception e) {
                 e.printStackTrace();
             }
-
         }
 
     }

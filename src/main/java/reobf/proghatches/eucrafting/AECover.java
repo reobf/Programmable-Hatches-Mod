@@ -341,6 +341,19 @@ public class AECover extends CoverBehaviorBase<AECover.Data> {
 
         public void setPos(DimensionalCoord pos);
 
+        /**
+         * Marks the machine the cover sits on as changed, so its NBT, which holds the cover's data, gets saved. That is
+         * what saving an interface means for a cover. Never hand it to the cover's own duality: its saveChanges() asks
+         * its host to save, and the host is the cover.
+         */
+        default void markMachineForSave() {
+            DimensionalCoord pos = getPos();
+            World world = pos == null ? null : pos.getWorld();
+            if (world == null || !world.blockExists(pos.x, pos.y, pos.z)) return;
+            TileEntity machine = world.getTileEntity(pos.x, pos.y, pos.z);
+            if (machine != null) machine.markDirty();
+        }
+
         @Override
         default public ISer copy() {
 

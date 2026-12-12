@@ -355,8 +355,7 @@ public ItemStack getSelfRep() {
 
     @Override
     public void saveChanges() {
-        duality.saveChanges();
-
+        markMachineForSave();
     }
 
     @Override

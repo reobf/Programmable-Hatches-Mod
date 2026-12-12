@@ -149,8 +149,7 @@ public class InterfaceP2PNoFluidData implements AECover.IMemoryCardSensitive, Da
 
         @Override
         public void markForSave() {
-            // TODO Auto-generated method stub
-
+            InterfaceP2PNoFluidData.this.markMachineForSave();
         }
 
         @Override

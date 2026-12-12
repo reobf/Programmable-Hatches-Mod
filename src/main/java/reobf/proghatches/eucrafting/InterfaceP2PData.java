@@ -150,8 +150,7 @@ public class InterfaceP2PData implements AECover.IMemoryCardSensitive, Data, IIn
 
         @Override
         public void markForSave() {
-            // TODO Auto-generated method stub
-
+            InterfaceP2PData.this.markMachineForSave();
         }
 
         @Override

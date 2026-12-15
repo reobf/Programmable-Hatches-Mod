@@ -84,6 +84,8 @@ import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.IInterfaceViewable;
+import java.util.Collections;
+import appeng.api.crafting.IPatternTargetKey;
 import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStackType;
 import appeng.core.Api;
@@ -757,6 +759,15 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         return (m == null || m.supportsFluids())
             ? new IAEStackType<?>[] { AEItemStackType.ITEM_STACK_TYPE, AEFluidStackType.FLUID_STACK_TYPE }
             : new IAEStackType<?>[] { AEItemStackType.ITEM_STACK_TYPE };
+    }
+
+    // The slave hands its patterns to the master's multiblock, so the panel must check them against
+    // the master's key. Unlinked there is nothing to check against and the target stays unconfirmed.
+    @Override
+    public List<IPatternTargetKey> getPatternTargetKeys() {
+        T m = getMaster();
+        IPatternTargetKey key = m == null ? null : m.getTargetKey();
+        return key == null ? Collections.emptyList() : Collections.singletonList(key);
     }
 
     @Override

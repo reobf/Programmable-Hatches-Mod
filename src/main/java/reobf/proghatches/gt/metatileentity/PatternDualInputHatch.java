@@ -77,6 +77,8 @@ import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.IInterfaceViewable;
+import java.util.Collections;
+import appeng.api.crafting.IPatternTargetKey;
 import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStackType;
 
@@ -188,6 +190,16 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
         return supportsFluids()
             ? new IAEStackType<?>[] { AEItemStackType.ITEM_STACK_TYPE, AEFluidStackType.FLUID_STACK_TYPE }
             : new IAEStackType<?>[] { AEItemStackType.ITEM_STACK_TYPE };
+    }
+
+    // AE2's "Send to interface" panel only offers a target when the machine behind it confirms the
+    // recipe. The IInterfaceViewable default returns no keys, so every pattern hatch ended up under
+    // "unconfirmed targets". getTargetKey() comes from MTEHatchInputBus and already describes the
+    // owning multiblock (recipe maps, tier, circuit) - the same thing GT's own CRIB returns here.
+    @Override
+    public List<IPatternTargetKey> getPatternTargetKeys() {
+        IPatternTargetKey key = getTargetKey();
+        return key == null ? Collections.emptyList() : Collections.singletonList(key);
     }
 
     IInventory patternMapper = new IInventory() {

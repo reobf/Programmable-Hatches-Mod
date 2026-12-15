@@ -198,6 +198,8 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
     // owning multiblock (recipe maps, tier, circuit) - the same thing GT's own CRIB returns here.
     @Override
     public List<IPatternTargetKey> getPatternTargetKeys() {
+        List<IPatternTargetKey> keys = getTargetKeys();
+        if (!keys.isEmpty()) return keys;
         IPatternTargetKey key = getTargetKey();
         return key == null ? Collections.emptyList() : Collections.singletonList(key);
     }

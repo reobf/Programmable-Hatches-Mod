@@ -11,6 +11,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -20,7 +21,9 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -2167,8 +2170,40 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 	// without them.
 	@Override
 	public IPatternTargetKey getTargetKey() {
-		IPatternTargetKey key = super.getTargetKey();
-		if (!(key instanceof PatternTargetKey gtKey)) return key;
+		List<IPatternTargetKey> keys = getTargetKeys();
+		return keys.isEmpty() ? super.getTargetKey() : keys.get(0);
+	}
+
+	// Dual Input Slaves that took this hatch as their master. Only the slave knows the link, so it
+	// registers here; the hatch then answers for the machines its slaves sit in.
+	private final Set<DualInputHatchSlave<?>> linkedSlaves = Collections.newSetFromMap(new WeakHashMap<>());
+
+	public void linkSlave(DualInputHatchSlave<?> slave) {
+		linkedSlaves.add(slave);
+	}
+
+	/**
+	 * The pattern target keys of every machine this hatch feeds: its own multiblock or, when it stands
+	 * outside one, the multiblocks of the Dual Input Slaves linked to it.
+	 */
+	public List<IPatternTargetKey> getTargetKeys() {
+		IPatternTargetKey own = super.getTargetKey();
+		if (own instanceof PatternTargetKey gtKey) return Collections.singletonList(withHatchItems(gtKey));
+		List<IPatternTargetKey> keys = new ArrayList<>();
+		for (DualInputHatchSlave<?> slave : new ArrayList<>(linkedSlaves)) {
+			if (!slave.isValid() || slave.getMaster() != this) {
+				linkedSlaves.remove(slave);
+				continue;
+			}
+			if (slave.getTargetKey() instanceof PatternTargetKey gtKey) {
+				IPatternTargetKey key = withHatchItems(gtKey);
+				if (!keys.contains(key)) keys.add(key);
+			}
+		}
+		return keys;
+	}
+
+	private IPatternTargetKey withHatchItems(PatternTargetKey gtKey) {
 		ArrayList<ItemStack> circuits = new ArrayList<>(shared.circuitInv);
 		circuits.add(mInventory[getCircuitSlot()]);
 		ArrayList<ItemStack> others = new ArrayList<>(shared.markedItems);

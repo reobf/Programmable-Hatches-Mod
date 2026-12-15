@@ -766,7 +766,10 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
     @Override
     public List<IPatternTargetKey> getPatternTargetKeys() {
         T m = getMaster();
-        IPatternTargetKey key = m == null ? null : m.getTargetKey();
+        if (m == null) return Collections.emptyList();
+        List<IPatternTargetKey> keys = m.getTargetKeys();
+        if (!keys.isEmpty()) return keys;
+        IPatternTargetKey key = m.getTargetKey();
         return key == null ? Collections.emptyList() : Collections.singletonList(key);
     }
 

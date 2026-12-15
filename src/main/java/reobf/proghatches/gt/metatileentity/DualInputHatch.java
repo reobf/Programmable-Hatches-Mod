@@ -2249,17 +2249,21 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 		 * processingLogics) { pl.clearCraftingPatternRecipeCache(dual); } }
 		 */
 
-	// Outside a multiblock the hatch has no icon of its own; show the machine a linked Dual Input Slave
-	// feeds instead, so AE2 names it after that machine rather than "Programmable Crafting Input Bus".
+	// Outside a multiblock the hatch has no icon of its own; show the machine its linked Dual Input Slaves
+	// feed instead, so AE2 names it after that machine rather than "Programmable Crafting Input Bus".
+	// Slaves in different machines keep the hatch's own name: picking one of them would mislead.
 	@Override
 	public ItemStack getMachineCraftingIcon() {
 		ItemStack own = super.getMachineCraftingIcon();
 		if (own != null) return own;
+		ItemStack shared = null;
 		for (DualInputHatchSlave<?> slave : liveSlaves()) {
 			ItemStack icon = slave.getMachineCraftingIcon();
-			if (icon != null) return icon;
+			if (icon == null) continue;
+			if (shared == null) shared = icon;
+			else if (!GTUtility.areStacksEqual(shared, icon)) return null;
 		}
-		return null;
+		return shared;
 	}
 
 

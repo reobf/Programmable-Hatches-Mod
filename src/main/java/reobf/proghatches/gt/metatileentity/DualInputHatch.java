@@ -137,6 +137,7 @@ import com.gtnewhorizons.modularui.common.widget.SyncedWidget;
 import com.gtnewhorizons.modularui.common.widget.TextWidget;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternTargetKey;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
@@ -176,6 +177,7 @@ import gregtech.api.util.GTTooltipDataCache;
 import gregtech.api.util.GTTooltipDataCache.TooltipData;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.ItemId;
+import gregtech.crossmod.ae2.PatternTargetKey;
 import gregtech.api.util.item.GhostCircuitItemStackHandler;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.covers.modes.RedstoneMode;
@@ -2154,6 +2156,27 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 	public ItemStack[] getSharedItems() {
 
 		return new ItemStack[0];
+	}
+
+	// GT builds the AE2 pattern target key of a dual input hatch from getSharedItems(), but this hatch
+	// returns nothing there and mixes its circuits and manual slots into every inventory instead. Without
+	// them the key looked for e.g. a Bending Machine plate recipe with no circuit, found none, and the
+	// "Send to interface" panel never confirmed the hatch. Add them to every item set of the owner's key.
+	@Override
+	public IPatternTargetKey getTargetKey() {
+		IPatternTargetKey key = super.getTargetKey();
+		if (!(key instanceof PatternTargetKey gtKey)) return key;
+		ItemStack[] extra = shared.getDisplayItems();
+		if (extra.length == 0) return key;
+		List<List<ItemId>> sets = new ArrayList<>(gtKey.itemSets().size());
+		for (List<ItemId> set : gtKey.itemSets()) {
+			List<ItemId> withShared = new ArrayList<>(set);
+			for (ItemStack is : extra)
+				withShared.add(ItemId.createWithStackSize(is));
+			sets.add(withShared);
+		}
+		return new PatternTargetKey(gtKey.recipeMaps(), gtKey.maxRecipeEUt(), sets, gtKey.specialItem(),
+				gtKey.lockedRecipe(), gtKey.recipeFilter());
 	}
 
 	public boolean hasBuffer() {

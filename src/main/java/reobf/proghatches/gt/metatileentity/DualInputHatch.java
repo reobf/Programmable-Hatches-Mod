@@ -178,6 +178,7 @@ import gregtech.api.util.GTTooltipDataCache.TooltipData;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.ItemId;
 import gregtech.crossmod.ae2.PatternTargetKey;
+import reobf.proghatches.gt.metatileentity.util.ProgrammableTargetKey;
 import gregtech.api.util.item.GhostCircuitItemStackHandler;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.covers.modes.RedstoneMode;
@@ -2162,17 +2163,30 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 	// returns nothing there and mixes its circuits and manual slots into every inventory instead. Without
 	// them the key looked for e.g. a Bending Machine plate recipe with no circuit, found none, and the
 	// "Send to interface" panel never confirmed the hatch. Add them to every item set of the owner's key.
+	// A pattern with a programming circuit swaps the hatch circuits out (see program()), so it is checked
+	// without them.
 	@Override
 	public IPatternTargetKey getTargetKey() {
 		IPatternTargetKey key = super.getTargetKey();
 		if (!(key instanceof PatternTargetKey gtKey)) return key;
-		ItemStack[] extra = shared.getDisplayItems();
-		if (extra.length == 0) return key;
+		ArrayList<ItemStack> circuits = new ArrayList<>(shared.circuitInv);
+		circuits.add(mInventory[getCircuitSlot()]);
+		ArrayList<ItemStack> others = new ArrayList<>(shared.markedItems);
+		for (ItemStack is : shared.manualItems)
+			if (is != null && is.stackSize > 0)
+				others.add(is);
+		ArrayList<ItemStack> all = new ArrayList<>(circuits);
+		all.addAll(others);
+		return new ProgrammableTargetKey(withItems(gtKey, all), withItems(gtKey, others));
+	}
+
+	private static PatternTargetKey withItems(PatternTargetKey gtKey, List<ItemStack> extra) {
 		List<List<ItemId>> sets = new ArrayList<>(gtKey.itemSets().size());
 		for (List<ItemId> set : gtKey.itemSets()) {
 			List<ItemId> withShared = new ArrayList<>(set);
 			for (ItemStack is : extra)
-				withShared.add(ItemId.createWithStackSize(is));
+				if (is != null)
+					withShared.add(ItemId.createWithStackSize(is));
 			sets.add(withShared);
 		}
 		return new PatternTargetKey(gtKey.recipeMaps(), gtKey.maxRecipeEUt(), sets, gtKey.specialItem(),

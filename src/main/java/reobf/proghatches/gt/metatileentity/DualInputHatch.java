@@ -2190,17 +2190,22 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 		IPatternTargetKey own = super.getTargetKey();
 		if (own instanceof PatternTargetKey gtKey) return Collections.singletonList(withHatchItems(gtKey));
 		List<IPatternTargetKey> keys = new ArrayList<>();
-		for (DualInputHatchSlave<?> slave : new ArrayList<>(linkedSlaves)) {
-			if (!slave.isValid() || slave.getMaster() != this) {
-				linkedSlaves.remove(slave);
-				continue;
-			}
+		for (DualInputHatchSlave<?> slave : liveSlaves()) {
 			if (slave.getTargetKey() instanceof PatternTargetKey gtKey) {
 				IPatternTargetKey key = withHatchItems(gtKey);
 				if (!keys.contains(key)) keys.add(key);
 			}
 		}
 		return keys;
+	}
+
+	private List<DualInputHatchSlave<?>> liveSlaves() {
+		List<DualInputHatchSlave<?>> live = new ArrayList<>(linkedSlaves.size());
+		for (DualInputHatchSlave<?> slave : new ArrayList<>(linkedSlaves)) {
+			if (slave.isValid() && slave.getMaster() == this) live.add(slave);
+			else linkedSlaves.remove(slave);
+		}
+		return live;
 	}
 
 	private IPatternTargetKey withHatchItems(PatternTargetKey gtKey) {
@@ -2244,10 +2249,17 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 		 * processingLogics) { pl.clearCraftingPatternRecipeCache(dual); } }
 		 */
 
+	// Outside a multiblock the hatch has no icon of its own; show the machine a linked Dual Input Slave
+	// feeds instead, so AE2 names it after that machine rather than "Programmable Crafting Input Bus".
 	@Override
 	public ItemStack getMachineCraftingIcon() {
-		// TODO Auto-generated method stub
-		return super.getMachineCraftingIcon();
+		ItemStack own = super.getMachineCraftingIcon();
+		if (own != null) return own;
+		for (DualInputHatchSlave<?> slave : liveSlaves()) {
+			ItemStack icon = slave.getMachineCraftingIcon();
+			if (icon != null) return icon;
+		}
+		return null;
 	}
 
 

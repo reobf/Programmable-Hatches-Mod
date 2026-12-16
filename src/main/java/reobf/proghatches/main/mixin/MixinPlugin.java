@@ -183,6 +183,7 @@ public static boolean loaded;
         retLate.add("MixinCanCraftExempt");
         retLate.add("MixinNoFuzzyForProgrammingCircuit");
         retLate.add("MixinHandleProgrammingOnRecipeStart");
+        retLate.add("MixinProgrammedPatternTargetKey");
         retLate.add("MixinCraftFromPatternTaskPatch");
         retLate.add("MixinChancePatternEncode");
         retLate.add("MixinChanceTrack");

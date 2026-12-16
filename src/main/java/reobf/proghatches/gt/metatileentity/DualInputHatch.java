@@ -11,6 +11,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -20,7 +21,9 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -137,6 +140,7 @@ import com.gtnewhorizons.modularui.common.widget.SyncedWidget;
 import com.gtnewhorizons.modularui.common.widget.TextWidget;
 
 import appeng.api.config.Actionable;
+import appeng.api.crafting.IPatternTargetKey;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
@@ -176,6 +180,8 @@ import gregtech.api.util.GTTooltipDataCache;
 import gregtech.api.util.GTTooltipDataCache.TooltipData;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.ItemId;
+import gregtech.crossmod.ae2.PatternTargetKey;
+import reobf.proghatches.gt.metatileentity.util.ProgrammableTargetKey;
 import gregtech.api.util.item.GhostCircuitItemStackHandler;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.covers.modes.RedstoneMode;
@@ -2156,6 +2162,77 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 		return new ItemStack[0];
 	}
 
+	// GT builds the AE2 pattern target key of a dual input hatch from getSharedItems(), but this hatch
+	// returns nothing there and mixes its circuits and manual slots into every inventory instead. Without
+	// them the key looked for e.g. a Bending Machine plate recipe with no circuit, found none, and the
+	// "Send to interface" panel never confirmed the hatch. Add them to every item set of the owner's key.
+	// A pattern with a programming circuit swaps the hatch circuits out (see program()), so it is checked
+	// without them.
+	@Override
+	public IPatternTargetKey getTargetKey() {
+		List<IPatternTargetKey> keys = getTargetKeys();
+		return keys.isEmpty() ? super.getTargetKey() : keys.get(0);
+	}
+
+	// Dual Input Slaves that took this hatch as their master. Only the slave knows the link, so it
+	// registers here; the hatch then answers for the machines its slaves sit in.
+	private final Set<DualInputHatchSlave<?>> linkedSlaves = Collections.newSetFromMap(new WeakHashMap<>());
+
+	public void linkSlave(DualInputHatchSlave<?> slave) {
+		linkedSlaves.add(slave);
+	}
+
+	/**
+	 * The pattern target keys of every machine this hatch feeds: its own multiblock or, when it stands
+	 * outside one, the multiblocks of the Dual Input Slaves linked to it.
+	 */
+	public List<IPatternTargetKey> getTargetKeys() {
+		IPatternTargetKey own = super.getTargetKey();
+		if (own instanceof PatternTargetKey gtKey) return Collections.singletonList(withHatchItems(gtKey));
+		List<IPatternTargetKey> keys = new ArrayList<>();
+		for (DualInputHatchSlave<?> slave : liveSlaves()) {
+			if (slave.getTargetKey() instanceof PatternTargetKey gtKey) {
+				IPatternTargetKey key = withHatchItems(gtKey);
+				if (!keys.contains(key)) keys.add(key);
+			}
+		}
+		return keys;
+	}
+
+	private List<DualInputHatchSlave<?>> liveSlaves() {
+		List<DualInputHatchSlave<?>> live = new ArrayList<>(linkedSlaves.size());
+		for (DualInputHatchSlave<?> slave : new ArrayList<>(linkedSlaves)) {
+			if (slave.isValid() && slave.getMaster() == this) live.add(slave);
+			else linkedSlaves.remove(slave);
+		}
+		return live;
+	}
+
+	private IPatternTargetKey withHatchItems(PatternTargetKey gtKey) {
+		ArrayList<ItemStack> circuits = new ArrayList<>(shared.circuitInv);
+		circuits.add(mInventory[getCircuitSlot()]);
+		ArrayList<ItemStack> others = new ArrayList<>(shared.markedItems);
+		for (ItemStack is : shared.manualItems)
+			if (is != null && is.stackSize > 0)
+				others.add(is);
+		ArrayList<ItemStack> all = new ArrayList<>(circuits);
+		all.addAll(others);
+		return new ProgrammableTargetKey(withItems(gtKey, all), withItems(gtKey, others));
+	}
+
+	private static PatternTargetKey withItems(PatternTargetKey gtKey, List<ItemStack> extra) {
+		List<List<ItemId>> sets = new ArrayList<>(gtKey.itemSets().size());
+		for (List<ItemId> set : gtKey.itemSets()) {
+			List<ItemId> withShared = new ArrayList<>(set);
+			for (ItemStack is : extra)
+				if (is != null)
+					withShared.add(ItemId.createWithStackSize(is));
+			sets.add(withShared);
+		}
+		return new PatternTargetKey(gtKey.recipeMaps(), gtKey.maxRecipeEUt(), sets, gtKey.specialItem(),
+				gtKey.lockedRecipe(), gtKey.recipeFilter());
+	}
+
 	public boolean hasBuffer() {
 		return false;
 	}/*
@@ -2172,10 +2249,21 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 		 * processingLogics) { pl.clearCraftingPatternRecipeCache(dual); } }
 		 */
 
+	// Outside a multiblock the hatch has no icon of its own; show the machine its linked Dual Input Slaves
+	// feed instead, so AE2 names it after that machine rather than "Programmable Crafting Input Bus".
+	// Slaves in different machines keep the hatch's own name: picking one of them would mislead.
 	@Override
 	public ItemStack getMachineCraftingIcon() {
-		// TODO Auto-generated method stub
-		return super.getMachineCraftingIcon();
+		ItemStack own = super.getMachineCraftingIcon();
+		if (own != null) return own;
+		ItemStack shared = null;
+		for (DualInputHatchSlave<?> slave : liveSlaves()) {
+			ItemStack icon = slave.getMachineCraftingIcon();
+			if (icon == null) continue;
+			if (shared == null) shared = icon;
+			else if (!GTUtility.areStacksEqual(shared, icon)) return null;
+		}
+		return shared;
 	}
 
 

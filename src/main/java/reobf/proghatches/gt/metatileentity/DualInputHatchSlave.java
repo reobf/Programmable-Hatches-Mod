@@ -257,6 +257,7 @@ public class DualInputHatchSlave<T extends MetaTileEntity & IDualInputHatchWithP
         masterSet = true;
         boolean changed = master != metaTileEntity;
         master = (T) metaTileEntity;
+        if (master instanceof DualInputHatch hatch) hatch.linkSlave(this);
         if (changed) {
             for (gregtech.common.tileentities.machines.IHatchWatcher w : forwardedWatchers) master.addWatcher(w);
         }

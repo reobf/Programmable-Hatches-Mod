@@ -9,6 +9,7 @@ import com.gtnewhorizon.gtnhmixins.LateMixin;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.FMLLaunchHandler;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.main.asm.MirrorClassTransformer;
 
 @LateMixin
 public class LateMixinPlugin implements ILateMixinLoader {
@@ -56,6 +57,9 @@ public class LateMixinPlugin implements ILateMixinLoader {
         if (FMLLaunchHandler.side().isClient() && MixinPlugin.patternEncodingMixin
             && loadedMods.contains("gtneverreset"))
             MixinPlugin.retLate.add("MixinGTNRQuickTerminalTransfer");
+        // Without a copy of GT's key there is nothing to patch; MirrorKeys then reports it unavailable.
+        if (MirrorClassTransformer.canMirror(MirrorClassTransformer.PATTERN_TARGET_KEY))
+            MixinPlugin.retLate.add("MixinMirrorPatternTargetKey");
         return MixinPlugin.retLate;
     }
 

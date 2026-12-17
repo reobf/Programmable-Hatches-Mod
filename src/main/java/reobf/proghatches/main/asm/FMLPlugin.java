@@ -21,7 +21,8 @@ public class FMLPlugin implements /*IEarlyMixinLoader,*/ IFMLLoadingPlugin {
         		// AEItemTransformer.class.getName(),
            // AEItemTransformer2.class.getName(), MUITransformer.class.getName(),
             // DataCopyableTransformer.class.getName(),
-            MFUTransformer.class.getName()
+            MFUTransformer.class.getName(),
+            MirrorClassTransformer.class.getName()
 
         };
     }

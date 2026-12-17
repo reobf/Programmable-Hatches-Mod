@@ -181,6 +181,7 @@ import gregtech.api.util.GTTooltipDataCache.TooltipData;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.GTUtility.ItemId;
 import gregtech.crossmod.ae2.PatternTargetKey;
+import reobf.proghatches.gt.metatileentity.util.MirrorKeys;
 import reobf.proghatches.gt.metatileentity.util.ProgrammableTargetKey;
 import gregtech.api.util.item.GhostCircuitItemStackHandler;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
@@ -2217,7 +2218,24 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 				others.add(is);
 		ArrayList<ItemStack> all = new ArrayList<>(circuits);
 		all.addAll(others);
-		return new ProgrammableTargetKey(withItems(gtKey, all), withItems(gtKey, others));
+		// Fluids the hatch pulls from ME or holds in its manual slots come from the machine, so a pattern
+		// need not bring them (e.g. the gas of a blast furnace recipe); GT's key alone has no fluids.
+		List<FluidStack> fluids = machineFluids();
+		return new ProgrammableTargetKey(
+				MirrorKeys.withMachineFluids(withItems(gtKey, all), fluids),
+				MirrorKeys.withMachineFluids(withItems(gtKey, others), fluids));
+	}
+
+	/** The fluids this hatch adds to every recipe check: ME pull marks and filled manual fluid slots. */
+	private List<FluidStack> machineFluids() {
+		List<FluidStack> fluids = new ArrayList<>();
+		for (FluidStack fs : shared.markedFluid)
+			if (fs != null)
+				fluids.add(fs);
+		for (FluidStack fs : shared.manualFluids)
+			if (fs != null && fs.amount > 0)
+				fluids.add(fs);
+		return fluids;
 	}
 
 	private static PatternTargetKey withItems(PatternTargetKey gtKey, List<ItemStack> extra) {

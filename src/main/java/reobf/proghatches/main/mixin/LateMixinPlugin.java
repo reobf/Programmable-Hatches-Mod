@@ -57,9 +57,10 @@ public class LateMixinPlugin implements ILateMixinLoader {
         if (FMLLaunchHandler.side().isClient() && MixinPlugin.patternEncodingMixin
             && loadedMods.contains("gtneverreset"))
             MixinPlugin.retLate.add("MixinGTNRQuickTerminalTransfer");
-        // Without a copy of GT's key there is nothing to patch; MirrorKeys then reports it unavailable.
-        if (MirrorClassTransformer.canMirror(MirrorClassTransformer.PATTERN_TARGET_KEY))
-            MixinPlugin.retLate.add("MixinMirrorPatternTargetKey");
+        // Mixin has its final place in the transformer chain by now and no mod class has loaded yet: the
+        // capture transformer goes after Mixin and sees GT's pattern target key as the JVM will define it.
+        MirrorClassTransformer.registerCapture();
+        MixinPlugin.retLate.add("MixinMirrorPatternTargetKey");
         return MixinPlugin.retLate;
     }
 

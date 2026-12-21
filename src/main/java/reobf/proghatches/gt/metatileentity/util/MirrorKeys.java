@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import appeng.api.crafting.IPatternTargetKey;
@@ -13,6 +15,9 @@ import gregtech.crossmod.ae2.PatternTargetKey;
 
 /** Pattern target keys built on the patched copy of GT's key. */
 public final class MirrorKeys {
+
+    /** Stack size or amount of a machine supply that gives as much as needed, such as an ME pull mark. */
+    public static final int UNLIMITED = Integer.MAX_VALUE;
 
     private MirrorKeys() {}
 
@@ -26,13 +31,17 @@ public final class MirrorKeys {
     }
 
     /**
-     * A key that checks like {@code key}, except that the machine supplies {@code machineFluids} in any amount. Returns
-     * {@code key} itself when there are no such fluids or the copy of GT's key is unavailable.
+     * A key that checks like {@code key}, except that the machine supplies {@code items} and {@code fluids}, up to their
+     * stack sizes and amounts ({@link #UNLIMITED} for any amount). Returns {@code key} itself when the machine supplies
+     * nothing or the copy of GT's key is unavailable.
      */
-    public static IPatternTargetKey withMachineFluids(PatternTargetKey key, List<FluidStack> machineFluids) {
-        List<FluidStack> fluids = new ArrayList<>();
-        for (FluidStack fluid : machineFluids) if (fluid != null && fluid.getFluid() != null) fluids.add(fluid);
-        if (fluids.isEmpty() || !available()) return key;
+    public static IPatternTargetKey withMachineSupply(PatternTargetKey key, List<ItemStack> items,
+        List<FluidStack> fluids) {
+        List<ItemStack> supplyItems = new ArrayList<>();
+        for (ItemStack item : items) if (item != null && item.getItem() != null && item.stackSize > 0) supplyItems.add(item);
+        List<FluidStack> supplyFluids = new ArrayList<>();
+        for (FluidStack fluid : fluids) if (fluid != null && fluid.getFluid() != null && fluid.amount > 0) supplyFluids.add(fluid);
+        if ((supplyItems.isEmpty() && supplyFluids.isEmpty()) || !available()) return key;
         MirrorPatternTargetKey mirror = new MirrorPatternTargetKey(
             key.recipeMaps(),
             key.maxRecipeEUt(),
@@ -40,30 +49,30 @@ public final class MirrorKeys {
             key.specialItem(),
             key.lockedRecipe(),
             key.recipeFilter());
-        ((MirrorKeyMachineSupply) (Object) mirror).ph$setMachineFluids(fluids.toArray(new FluidStack[0]));
-        return new MachineFluidsKey(mirror, fluids);
+        ((MirrorKeyMachineSupply) (Object) mirror)
+            .ph$setMachineSupply(supplyItems.toArray(new ItemStack[0]), supplyFluids.toArray(new FluidStack[0]));
+        return new MachineSupplyKey(mirror, supplyItems, supplyFluids);
     }
 
     /**
-     * The mirror key with the machine's fluids counted in its identity: AE2 caches match results per distinct key, and
-     * the copy of GT's key only compares GT's own fields.
+     * The mirror key with the machine supply counted in its identity: AE2 caches match results per distinct key, and the
+     * copy of GT's key only compares GT's own fields.
      */
-    private static final class MachineFluidsKey implements IPatternTargetKey {
+    private static final class MachineSupplyKey implements IPatternTargetKey {
 
         private final IPatternTargetKey mirror;
-        /** The machine fluids by kind; amounts do not matter, the machine supplies any amount. */
-        private final List<String> fluidKinds;
+        private final List<String> supply;
 
-        MachineFluidsKey(IPatternTargetKey mirror, List<FluidStack> fluids) {
+        MachineSupplyKey(IPatternTargetKey mirror, List<ItemStack> items, List<FluidStack> fluids) {
             this.mirror = mirror;
-            List<String> kinds = new ArrayList<>(fluids.size());
-            for (FluidStack fluid : fluids) {
-                String kind = fluid.getFluid()
-                    .getName() + (fluid.tag == null ? "" : fluid.tag.toString());
-                if (!kinds.contains(kind)) kinds.add(kind);
-            }
-            Collections.sort(kinds);
-            this.fluidKinds = kinds;
+            List<String> entries = new ArrayList<>(items.size() + fluids.size());
+            for (ItemStack item : items) entries.add(
+                "i:" + Item.itemRegistry.getNameForObject(item.getItem()) + ":" + item.getItemDamage() + ":" + item.getTagCompound() + "*" + item.stackSize);
+            for (FluidStack fluid : fluids) entries.add(
+                "f:" + fluid.getFluid()
+                    .getName() + ":" + fluid.tag + "*" + fluid.amount);
+            Collections.sort(entries);
+            this.supply = entries;
         }
 
         @Override
@@ -73,13 +82,12 @@ public final class MirrorKeys {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof MachineFluidsKey other && mirror.equals(other.mirror)
-                && fluidKinds.equals(other.fluidKinds);
+            return o instanceof MachineSupplyKey other && mirror.equals(other.mirror) && supply.equals(other.supply);
         }
 
         @Override
         public int hashCode() {
-            return 31 * mirror.hashCode() + fluidKinds.hashCode();
+            return 31 * mirror.hashCode() + supply.hashCode();
         }
     }
 }

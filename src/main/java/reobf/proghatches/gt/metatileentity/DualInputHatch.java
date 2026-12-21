@@ -2218,24 +2218,34 @@ public class DualInputHatch extends MTEHatchInputBus implements IConfigurationCi
 				others.add(is);
 		ArrayList<ItemStack> all = new ArrayList<>(circuits);
 		all.addAll(others);
-		// Fluids the hatch pulls from ME or holds in its manual slots come from the machine, so a pattern
-		// need not bring them (e.g. the gas of a blast furnace recipe); GT's key alone has no fluids.
-		List<FluidStack> fluids = machineFluids();
+		// What the hatch pulls from ME or holds in its manual slots comes from the machine, so a pattern need
+		// not bring it, e.g. the gas of a blast furnace recipe. GT's key only takes such inputs when the recipe
+		// does not consume them, and has no fluids at all.
+		List<ItemStack> items = new ArrayList<>();
+		List<FluidStack> fluids = new ArrayList<>();
+		machineSupply(items, fluids);
 		return new ProgrammableTargetKey(
-				MirrorKeys.withMachineFluids(withItems(gtKey, all), fluids),
-				MirrorKeys.withMachineFluids(withItems(gtKey, others), fluids));
+				MirrorKeys.withMachineSupply(withItems(gtKey, all), items, fluids),
+				MirrorKeys.withMachineSupply(withItems(gtKey, others), items, fluids));
 	}
 
-	/** The fluids this hatch adds to every recipe check: ME pull marks and filled manual fluid slots. */
-	private List<FluidStack> machineFluids() {
-		List<FluidStack> fluids = new ArrayList<>();
+	/**
+	 * What this hatch adds to every recipe check by itself. An ME pull mark gives as much as a recipe needs,
+	 * whatever the network holds right now; a manual slot gives what is in it.
+	 */
+	private void machineSupply(List<ItemStack> items, List<FluidStack> fluids) {
+		for (ItemStack is : shared.markedItems)
+			if (is != null)
+				items.add(GTUtility.copyAmountUnsafe(MirrorKeys.UNLIMITED, is));
+		for (ItemStack is : shared.manualItems)
+			if (is != null && is.stackSize > 0)
+				items.add(is.copy());
 		for (FluidStack fs : shared.markedFluid)
 			if (fs != null)
-				fluids.add(fs);
+				fluids.add(new FluidStack(fs, MirrorKeys.UNLIMITED));
 		for (FluidStack fs : shared.manualFluids)
 			if (fs != null && fs.amount > 0)
-				fluids.add(fs);
-		return fluids;
+				fluids.add(fs.copy());
 	}
 
 	private static PatternTargetKey withItems(PatternTargetKey gtKey, List<ItemStack> extra) {

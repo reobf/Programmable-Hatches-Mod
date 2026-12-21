@@ -29,6 +29,7 @@ import gregtech.api.enums.TierEU;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 import gregtech.crossmod.ae2.PatternTargetKey;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.util.MirrorKeyMachineSupply;
@@ -77,7 +78,7 @@ public class MirrorPatternTargetKeyTests {
                     plain.match(c.withoutGas),
                     "Like GT, the mirror should reject the pattern without the gas when the machine supplies none");
 
-                IPatternTargetKey gas = MirrorKeys.withMachineFluids(c.gt, Arrays.asList(c.gases));
+                IPatternTargetKey gas = MirrorKeys.withMachineSupply(c.gt, Collections.emptyList(), unlimited(c.gases));
                 helper.assertEquals(
                     PatternMatch.MATCH,
                     gas.match(c.withoutGas),
@@ -91,11 +92,22 @@ public class MirrorPatternTargetKeyTests {
                     gas.match(c.withGas),
                     "A pattern that brings the gas itself should still match");
 
-                IPatternTargetKey other = MirrorKeys.withMachineFluids(c.gt, Collections.singletonList(c.otherFluid));
+                IPatternTargetKey other = MirrorKeys
+                    .withMachineSupply(c.gt, Collections.emptyList(), unlimited(new FluidStack[] { c.otherFluid }));
                 helper.assertEquals(
                     PatternMatch.NO_MATCH,
                     other.match(c.withoutGas),
                     "Another fluid from the machine should not stand in for the gas");
+
+                IPatternTargetKey once = MirrorKeys.withMachineSupply(c.gt, Collections.emptyList(), Arrays.asList(c.gases));
+                helper.assertEquals(
+                    PatternMatch.MATCH,
+                    once.match(c.withoutGas),
+                    "A machine holding the gas for one run should match one run");
+                helper.assertEquals(
+                    PatternMatch.NO_MATCH,
+                    once.match(c.twiceWithoutGas),
+                    "A machine holding the gas for one run should not match two runs");
 
                 helper.assertEquals(
                     PatternMatch.NO_MATCH,
@@ -106,7 +118,7 @@ public class MirrorPatternTargetKeyTests {
     }
 
     @GameTest(template = "sifter", timeoutTicks = 300)
-    public static void hatchCountsTheFluidItPullsFromME(GameTestHelper helper) {
+    public static void hatchSuppliesWhatItPullsFromMEOrHolds(GameTestHelper helper) {
         ItemStack input = new ItemStack(Blocks.wool, 1, 9);
         ItemStack output = new ItemStack(Blocks.lapis_block, 1);
         FluidStack water = new FluidStack(FluidRegistry.WATER, 100);
@@ -134,29 +146,51 @@ public class MirrorPatternTargetKeyTests {
                 200,
                 () -> helper.assertTrue(!hatch[0].getTargetKeys()
                     .isEmpty(), "The hatch should report its sifter's key"))
-            .thenExecute("match patterns with and without the water", () -> {
-                List<ItemStack> items = Collections.singletonList(input);
+            .thenExecute("match patterns against ME marks and manual slots", () -> {
+                PatternDualInputHatch h = hatch[0];
+                List<ItemStack> wool = Collections.singletonList(input);
                 List<ItemStack> outputs = Collections.singletonList(output);
-                ICraftingPatternDetails withWater = pattern(items, new FluidStack[] { water }, outputs, 1);
-                ICraftingPatternDetails dry = pattern(items, new FluidStack[0], outputs, 1);
+                FluidStack[] waterOnce = { water };
+                ICraftingPatternDetails full = pattern(wool, waterOnce, outputs, 1);
+                ICraftingPatternDetails dry = pattern(wool, new FluidStack[0], outputs, 1);
+                ICraftingPatternDetails dryTwice = pattern(wool, new FluidStack[0], outputs, 2);
+                ICraftingPatternDetails woolless = pattern(Collections.emptyList(), waterOnce, outputs, 1);
+                ICraftingPatternDetails woollessTwice = pattern(Collections.emptyList(), waterOnce, outputs, 2);
 
-                IPatternTargetKey before = hatch[0].getPatternTargetKeys()
-                    .get(0);
-                helper.assertEquals(PatternMatch.MATCH, before.match(withWater), "A pattern with the water should match");
-                helper.assertEquals(
-                    PatternMatch.NO_MATCH,
-                    before.match(dry),
-                    "Without a water mark, a pattern without the water should not match");
+                IPatternTargetKey before = key(h);
+                helper.assertEquals(PatternMatch.MATCH, before.match(full), "The full pattern should match");
+                helper.assertEquals(PatternMatch.NO_MATCH, before.match(dry), "Without any water, the dry pattern should not match");
+                helper.assertEquals(PatternMatch.NO_MATCH, before.match(woolless), "Without any wool, the woolless pattern should not match");
 
-                markedFluids(hatch[0]).add(new FluidStack(FluidRegistry.WATER, 1));
-                IPatternTargetKey after = hatch[0].getPatternTargetKeys()
-                    .get(0);
-                helper.assertEquals(
-                    PatternMatch.MATCH,
-                    after.match(dry),
-                    "With water marked for ME pull, a pattern without the water should match");
-                helper.assertEquals(PatternMatch.MATCH, after.match(withWater), "A pattern with the water should still match");
-                helper.assertTrue(!before.equals(after), "The water mark should give the hatch a different key");
+                List<FluidStack> markedFluids = sharedList(h, "markedFluid");
+                markedFluids.add(new FluidStack(FluidRegistry.WATER, 1));
+                IPatternTargetKey marked = key(h);
+                helper.assertEquals(PatternMatch.MATCH, marked.match(dry), "Water marked for ME pull should supply one run");
+                helper.assertEquals(PatternMatch.MATCH, marked.match(dryTwice), "Water marked for ME pull should supply any number of runs");
+                helper.assertEquals(PatternMatch.MATCH, marked.match(full), "The full pattern should still match");
+                helper.assertTrue(!before.equals(marked), "The water mark should give the hatch a different key");
+                markedFluids.clear();
+
+                List<FluidStack> manualFluids = sharedList(h, "manualFluids");
+                manualFluids.add(water.copy());
+                IPatternTargetKey manualWater = key(h);
+                helper.assertEquals(PatternMatch.MATCH, manualWater.match(dry), "100 L of water in a manual slot should supply one run");
+                helper.assertEquals(PatternMatch.NO_MATCH, manualWater.match(dryTwice), "100 L of water in a manual slot should not supply two runs");
+                manualFluids.clear();
+
+                List<ItemStack> markedItems = sharedList(h, "markedItems");
+                markedItems.add(GTUtility.copyAmountUnsafe(0, input));
+                IPatternTargetKey markedWool = key(h);
+                helper.assertEquals(PatternMatch.MATCH, markedWool.match(woolless), "Wool marked for ME pull should supply one run");
+                helper.assertEquals(PatternMatch.MATCH, markedWool.match(woollessTwice), "Wool marked for ME pull should supply any number of runs");
+                markedItems.clear();
+
+                List<ItemStack> manualItems = sharedList(h, "manualItems");
+                manualItems.add(input.copy());
+                IPatternTargetKey manualWool = key(h);
+                helper.assertEquals(PatternMatch.MATCH, manualWool.match(woolless), "One wool in a manual slot should supply one run");
+                helper.assertEquals(PatternMatch.NO_MATCH, manualWool.match(woollessTwice), "One wool in a manual slot should not supply two runs");
+                manualItems.clear();
             })
             .thenSucceed();
     }
@@ -172,16 +206,43 @@ public class MirrorPatternTargetKeyTests {
             key.recipeFilter());
     }
 
+    private static IPatternTargetKey key(PatternDualInputHatch hatch) {
+        return hatch.getPatternTargetKeys()
+            .get(0);
+    }
+
+    private static List<FluidStack> unlimited(FluidStack[] fluids) {
+        List<FluidStack> list = new ArrayList<>();
+        for (FluidStack fluid : fluids) list.add(new FluidStack(fluid, MirrorKeys.UNLIMITED));
+        return list;
+    }
+
+    /** One of the hatch's shared lists: ME pull marks or manual slots. */
     @SuppressWarnings("unchecked")
-    private static List<FluidStack> markedFluids(PatternDualInputHatch hatch) {
-        try {
-            Field field = hatch.shared.getClass()
-                .getDeclaredField("markedFluid");
-            field.setAccessible(true);
-            return (List<FluidStack>) field.get(hatch.shared);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
+    private static <T> List<T> sharedList(PatternDualInputHatch hatch, String name) {
+        for (Class<?> c = hatch.shared.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                return (List<T>) field.get(hatch.shared);
+            } catch (NoSuchFieldException e) {
+                // look further up
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
         }
+        for (Class<?> c = hatch.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                return (List<T>) field.get(hatch);
+            } catch (NoSuchFieldException e) {
+                // look further up
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new AssertionError("No list " + name + " on " + hatch.getClass());
     }
 
     private static boolean hasMethod(Class<?> type, String name) {

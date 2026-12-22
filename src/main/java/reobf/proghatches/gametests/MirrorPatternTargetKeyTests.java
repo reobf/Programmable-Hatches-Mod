@@ -119,7 +119,8 @@ public class MirrorPatternTargetKeyTests {
 
     @GameTest(template = "sifter", timeoutTicks = 300)
     public static void hatchSuppliesWhatItPullsFromMEOrHolds(GameTestHelper helper) {
-        ItemStack input = new ItemStack(Blocks.wool, 1, 9);
+        // Tests run side by side and share the sifter's recipe map; others sift wool, clay and glass.
+        ItemStack input = new ItemStack(Blocks.carpet, 1, 9);
         ItemStack output = new ItemStack(Blocks.lapis_block, 1);
         FluidStack water = new FluidStack(FluidRegistry.WATER, 100);
         PatternDualInputHatch[] hatch = new PatternDualInputHatch[1];
@@ -148,19 +149,19 @@ public class MirrorPatternTargetKeyTests {
                     .isEmpty(), "The hatch should report its sifter's key"))
             .thenExecute("match patterns against ME marks and manual slots", () -> {
                 PatternDualInputHatch h = hatch[0];
-                List<ItemStack> wool = Collections.singletonList(input);
+                List<ItemStack> carpet = Collections.singletonList(input);
                 List<ItemStack> outputs = Collections.singletonList(output);
                 FluidStack[] waterOnce = { water };
-                ICraftingPatternDetails full = pattern(wool, waterOnce, outputs, 1);
-                ICraftingPatternDetails dry = pattern(wool, new FluidStack[0], outputs, 1);
-                ICraftingPatternDetails dryTwice = pattern(wool, new FluidStack[0], outputs, 2);
-                ICraftingPatternDetails woolless = pattern(Collections.emptyList(), waterOnce, outputs, 1);
-                ICraftingPatternDetails woollessTwice = pattern(Collections.emptyList(), waterOnce, outputs, 2);
+                ICraftingPatternDetails full = pattern(carpet, waterOnce, outputs, 1);
+                ICraftingPatternDetails dry = pattern(carpet, new FluidStack[0], outputs, 1);
+                ICraftingPatternDetails dryTwice = pattern(carpet, new FluidStack[0], outputs, 2);
+                ICraftingPatternDetails carpetless = pattern(Collections.emptyList(), waterOnce, outputs, 1);
+                ICraftingPatternDetails carpetlessTwice = pattern(Collections.emptyList(), waterOnce, outputs, 2);
 
                 IPatternTargetKey before = key(h);
                 helper.assertEquals(PatternMatch.MATCH, before.match(full), "The full pattern should match");
                 helper.assertEquals(PatternMatch.NO_MATCH, before.match(dry), "Without any water, the dry pattern should not match");
-                helper.assertEquals(PatternMatch.NO_MATCH, before.match(woolless), "Without any wool, the woolless pattern should not match");
+                helper.assertEquals(PatternMatch.NO_MATCH, before.match(carpetless), "Without any carpet, the carpetless pattern should not match");
 
                 List<FluidStack> markedFluids = sharedList(h, "markedFluid");
                 markedFluids.add(new FluidStack(FluidRegistry.WATER, 1));
@@ -180,16 +181,16 @@ public class MirrorPatternTargetKeyTests {
 
                 List<ItemStack> markedItems = sharedList(h, "markedItems");
                 markedItems.add(GTUtility.copyAmountUnsafe(0, input));
-                IPatternTargetKey markedWool = key(h);
-                helper.assertEquals(PatternMatch.MATCH, markedWool.match(woolless), "Wool marked for ME pull should supply one run");
-                helper.assertEquals(PatternMatch.MATCH, markedWool.match(woollessTwice), "Wool marked for ME pull should supply any number of runs");
+                IPatternTargetKey markedCarpet = key(h);
+                helper.assertEquals(PatternMatch.MATCH, markedCarpet.match(carpetless), "Carpet marked for ME pull should supply one run");
+                helper.assertEquals(PatternMatch.MATCH, markedCarpet.match(carpetlessTwice), "Carpet marked for ME pull should supply any number of runs");
                 markedItems.clear();
 
                 List<ItemStack> manualItems = sharedList(h, "manualItems");
                 manualItems.add(input.copy());
-                IPatternTargetKey manualWool = key(h);
-                helper.assertEquals(PatternMatch.MATCH, manualWool.match(woolless), "One wool in a manual slot should supply one run");
-                helper.assertEquals(PatternMatch.NO_MATCH, manualWool.match(woollessTwice), "One wool in a manual slot should not supply two runs");
+                IPatternTargetKey manualCarpet = key(h);
+                helper.assertEquals(PatternMatch.MATCH, manualCarpet.match(carpetless), "One carpet in a manual slot should supply one run");
+                helper.assertEquals(PatternMatch.NO_MATCH, manualCarpet.match(carpetlessTwice), "One carpet in a manual slot should not supply two runs");
                 manualItems.clear();
             })
             .thenSucceed();

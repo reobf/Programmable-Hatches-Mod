@@ -9,6 +9,7 @@ import com.gtnewhorizon.gtnhmixins.LateMixin;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.FMLLaunchHandler;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.main.asm.MirrorClassTransformer;
 
 @LateMixin
 public class LateMixinPlugin implements ILateMixinLoader {
@@ -56,6 +57,10 @@ public class LateMixinPlugin implements ILateMixinLoader {
         if (FMLLaunchHandler.side().isClient() && MixinPlugin.patternEncodingMixin
             && loadedMods.contains("gtneverreset"))
             MixinPlugin.retLate.add("MixinGTNRQuickTerminalTransfer");
+        // Mixin has its final place in the transformer chain by now and no mod class has loaded yet: the
+        // capture transformer goes after Mixin and sees GT's pattern target key as the JVM will define it.
+        MirrorClassTransformer.registerCapture();
+        MixinPlugin.retLate.add("MixinMirrorPatternTargetKey");
         return MixinPlugin.retLate;
     }
 

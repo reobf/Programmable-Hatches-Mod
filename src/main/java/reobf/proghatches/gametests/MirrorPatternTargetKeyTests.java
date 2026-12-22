@@ -48,6 +48,8 @@ public class MirrorPatternTargetKeyTests {
     public static void mirrorIsGTsKeyLoadedLikeAnyOtherClass(GameTestHelper helper) {
         helper.startSequence()
             .thenExecute("inspect the mirror class", () -> {
+                // First, as in the game: it makes GT's class load before the mirror.
+                helper.assertTrue(MirrorKeys.available(), "PH's mixin should have patched the mirror");
                 Class<?> mirror = MirrorPatternTargetKey.class;
                 helper.assertTrue(
                     mirror.getClassLoader() == PatternTargetKey.class.getClassLoader(),
@@ -56,7 +58,6 @@ public class MirrorPatternTargetKeyTests {
                     mirror.getSuperclass() == PatternTargetKey.class.getSuperclass(),
                     "The mirror should be GT's class, not the placeholder; its superclass is " + mirror.getSuperclass());
                 helper.assertTrue(hasMethod(mirror, "consumesAllFluids"), "The mirror should carry GT's private checks");
-                helper.assertTrue(MirrorKeys.available(), "PH's mixin should have patched the mirror");
                 helper.assertTrue(
                     !MirrorKeyMachineSupply.class.isAssignableFrom(PatternTargetKey.class),
                     "GT's own key should stay unpatched");

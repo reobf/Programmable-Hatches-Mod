@@ -56,6 +56,11 @@ public class MirrorClassTransformer implements IClassTransformer {
         OUT.println("[PHMirror] capture transformer registered; transformer chain: " + chainAtRegistration);
     }
 
+    /** Whether classes loaded from now on are captured. */
+    public static boolean isCaptureRegistered() {
+        return captureRegistered;
+    }
+
     static void capture(String transformedName, byte[] bytes) {
         if (!MIRRORS.containsValue(transformedName)) return;
         if (bytes == null) fail("the final bytes of " + transformedName + " were null", transformedName);

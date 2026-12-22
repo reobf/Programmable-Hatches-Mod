@@ -12,6 +12,7 @@ import appeng.api.crafting.IPatternTargetKey;
 import appeng.api.crafting.PatternMatch;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import gregtech.crossmod.ae2.PatternTargetKey;
+import reobf.proghatches.main.asm.MirrorClassTransformer;
 
 /** Pattern target keys built on the patched copy of GT's key. */
 public final class MirrorKeys {
@@ -21,9 +22,16 @@ public final class MirrorKeys {
 
     private MirrorKeys() {}
 
-    /** Whether the copy of GT's key was built and patched. Without it, callers should keep GT's key. */
+    /**
+     * Whether the copy of GT's key was built and patched. Without it, callers should keep GT's key. Safe to call at any
+     * time: too early, it answers false and loads neither class.
+     */
     public static boolean available() {
+        // Loaded before the capture transformer is in place, GT's class could never be captured.
+        if (!MirrorClassTransformer.isCaptureRegistered()) return false;
         try {
+            // The copy is made from what is captured when GT's class loads, so that class has to load first.
+            PatternTargetKey.class.getName();
             return MirrorKeyMachineSupply.class.isAssignableFrom(MirrorPatternTargetKey.class);
         } catch (Throwable t) {
             return false;

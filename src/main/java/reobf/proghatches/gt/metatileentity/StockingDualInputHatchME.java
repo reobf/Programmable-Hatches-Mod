@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -1423,10 +1424,15 @@ public class StockingDualInputHatchME extends MTEHatchInputBus
     	 cachedActivity = isAllowedToWork();
     	 recipe = true;
         program();
+        // Every mark simulates the whole network stock, so a second mark of the same kind would count it
+        // twice, and the extraction at the end would then come up short and stop the machine.
+        HashSet<Object> seen = new HashSet<>();
         for (int i = 0; i < 16; i++) {
             i_shadow[i] = null;
             i_saved[i] = 0;
-            if (i_mark[i] != null) {
+            if (i_mark[i] != null && seen.add(
+                AEItemStack.create(i_mark[i])
+                    .setStackSize(1))) {
 
                 try {
                     IAEItemStack possible = null;
@@ -1446,7 +1452,9 @@ public class StockingDualInputHatchME extends MTEHatchInputBus
         for (int i = 0; i < 16; i++) {
             f_shadow[i].setFluid(null);
             f_saved[i] = 0;
-            if (f_mark[i] != null) {
+            if (f_mark[i] != null && seen.add(
+                AEFluidStack.create(f_mark[i])
+                    .setStackSize(1))) {
 
                 try {
                     IAEFluidStack possible = null;

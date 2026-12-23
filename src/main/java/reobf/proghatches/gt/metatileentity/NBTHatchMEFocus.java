@@ -39,6 +39,7 @@ import gtnhlanth.common.hatch.MTEBusInputFocus;
 import reobf.proghatches.gt.metatileentity.SuperChestME.UnlimitedWrapper;
 import reobf.proghatches.gt.metatileentity.util.IStoageCellUpdate;
 import reobf.proghatches.main.registration.Registration;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class NBTHatchMEFocus extends MTEBusInputFocus implements ICellContainer, IGridProxyable, IStoageCellUpdate {
@@ -312,9 +313,16 @@ public class NBTHatchMEFocus extends MTEBusInputFocus implements ICellContainer,
     }
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
 
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
         // onColorChangeServer(aBaseMetaTileEntity.getColorization());
         post();

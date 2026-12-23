@@ -76,6 +76,7 @@ import li.cil.oc.server.component.UpgradeDatabase;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import reobf.proghatches.main.Config;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 import tectech.thing.casing.BlockGTCasingsTT;
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class DualInputHachOC extends DualInputHatch
@@ -298,8 +299,15 @@ public class DualInputHachOC extends DualInputHatch
     }
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
         if (node != null) {
             li.cil.oc.api.Network.joinOrCreateNetwork((TileEntity) this.getBaseMetaTileEntity());

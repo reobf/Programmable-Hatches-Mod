@@ -69,6 +69,7 @@ import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
 import reobf.proghatches.item.ItemProgrammingCircuit;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class WaterProvider extends MTEHatch implements IAddUIWidgets, IPowerChannelState, ICraftingProvider,
@@ -205,10 +206,17 @@ public class WaterProvider extends MTEHatch implements IAddUIWidgets, IPowerChan
     }
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         this.getBaseMetaTileEntity()
             .sendBlockEvent((byte) 99, (byte) (disabled ? 1 : 0));
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
     }
 

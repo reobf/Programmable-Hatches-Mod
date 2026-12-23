@@ -5,34 +5,55 @@ import static reobf.proghatches.gametests.ChancePatternTests.ae;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 import net.minecraft.util.StringTranslate;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
+import com.mojang.authlib.GameProfile;
 
+import appeng.api.storage.data.IAEFluidStack;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.util.item.AEFluidStack;
+import appeng.util.item.AEItemStack;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTUtility;
+import mcp.mobius.waila.api.IWailaConfigHandler;
+import mcp.mobius.waila.api.IWailaDataAccessor;
+import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch;
 import reobf.proghatches.gt.metatileentity.CyclicPatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.item.ItemProgrammingCircuit;
+import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.main.registration.Registration;
 
 /**
- * The cyclic hatch writes its report on the server, which only knows English names on a dedicated server; players see
- * the names in their own language. Another language is stood in for by changing the translation before decoding.
+ * Some text with item and fluid names is written on the server, which only knows English names on a dedicated server;
+ * players see the names in their own language. Another language is stood in for by changing the translation before the
+ * client's side of the code runs.
  */
 @GameTestHolder(value = MyMod.MODID, templatePrefix = "chance")
-public class CyclicReportLanguageTests {
+public class ClientLanguageNameTests {
 
     @GameTest(template = "palladium", timeoutTicks = 800)
     public static void reportNamesFollowTheClientLanguage(GameTestHelper helper) {
@@ -79,6 +100,65 @@ public class CyclicReportLanguageTests {
                 });
             })
             .thenSucceed();
+    }
+
+    @GameTest(template = "sifter", timeoutTicks = 20)
+    public static void bufferWailaNamesFollowTheClientLanguage(GameTestHelper helper) {
+        helper.startSequence()
+            .thenExecute("read the Waila text of a filled buffer in another language", () -> {
+                IGregTechTileEntity te = ChancePatternTests.place(
+                    helper,
+                    ChancePatternTests.HATCH,
+                    Config.metaTileEntityOffset + Registration.BufferedDualInputHatchOffset,
+                    ForgeDirection.WEST);
+                BufferedDualInputHatch hatch = helper.assertInstanceOf(
+                    BufferedDualInputHatch.class,
+                    te.getMetaTileEntity(),
+                    "The buffered hatch should be placed");
+                ItemStack wool = new ItemStack(Blocks.wool, 1, 14);
+                Object buffer = hatch.inv0.get(0);
+                ((IAEItemStack[]) LongInputBufferTests.field(buffer, "mStoredItemInternalSingle"))[0] = AEItemStack.create(wool)
+                    .setStackSize(5);
+                ((IAEFluidStack[]) LongInputBufferTests.field(buffer, "mStoredFluidInternalSingle"))[0] = AEFluidStack
+                    .create(new FluidStack(FluidRegistry.WATER, 250));
+
+                World world = helper.getWorld();
+                FakePlayer player = new FakePlayer((WorldServer) world, new GameProfile(UUID.randomUUID(), "WailaTest"));
+                NBTTagCompound data = new NBTTagCompound();
+                hatch.getWailaNBTData(player, (TileEntity) te, data, world, te.getXCoord(), te.getYCoord(), te.getZCoord());
+
+                List<String> english = waila(hatch, te, data);
+                helper.assertTrue(english.contains(" #0:" + wool.getDisplayName() + "x5"), "The item should be listed: " + english);
+                helper.assertTrue(english.contains(" #0:Waterx250"), "The fluid should be listed: " + english);
+                in(wool.getUnlocalizedName() + ".name", "红色羊毛", () -> in("tile.water.name", "水", () -> {
+                    List<String> tip = waila(hatch, te, data);
+                    helper.assertTrue(tip.contains(" #0:红色羊毛x5"), "The item should have the client's name: " + tip);
+                    helper.assertTrue(tip.contains(" #0:水x250"), "The fluid should have the client's name: " + tip);
+                }));
+            })
+            .thenSucceed();
+    }
+
+    /** The lines the client shows for data the server sent. */
+    private static List<String> waila(BufferedDualInputHatch hatch, IGregTechTileEntity te, NBTTagCompound data) {
+        List<String> tip = new ArrayList<>();
+        ClassLoader loader = IWailaDataAccessor.class.getClassLoader();
+        IWailaDataAccessor accessor = (IWailaDataAccessor) Proxy
+            .newProxyInstance(loader, new Class<?>[] { IWailaDataAccessor.class }, (proxy, method, args) -> {
+                if (method.getName()
+                    .equals("getNBTData")) return data;
+                if (method.getName()
+                    .equals("getTileEntity")) return te;
+                if (method.getName()
+                    .equals("getSide")) return ForgeDirection.WEST;
+                throw new UnsupportedOperationException(method.getName());
+            });
+        IWailaConfigHandler config = (IWailaConfigHandler) Proxy
+            .newProxyInstance(loader, new Class<?>[] { IWailaConfigHandler.class }, (proxy, method, args) -> {
+                throw new UnsupportedOperationException(method.getName());
+            });
+        hatch.getWailaBody(null, tip, accessor, config);
+        return tip;
     }
 
     @GameTest(template = "sifter", timeoutTicks = 20)

@@ -88,6 +88,7 @@ import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.glodblock.github.common.item.ItemFluidPacket;
 import reobf.proghatches.gt.metatileentity.util.PushStaging;
+import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Table;
@@ -2231,7 +2232,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 							.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredItemInternalSingle[ss]))
 							.filter(ss -> ss.holded != null).map(ss -> {
 
-								return "#" + ss.index + ":" + ss.holded.getItemStack().getDisplayName() + "x" + ss.holded.getStackSize();
+								return "#" + ss.index + ":" + StackNameTokens.of(ss.holded.getItemStack()) + "x" + ss.holded.getStackSize();
 							}).collect(StringBuilder::new, (a, b) -> a.append(((a.length() == 0) ? "" : "\n") + b),
 									(a, b) -> a.append(b))
 							.toString());
@@ -2240,7 +2241,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 							.mapToObj(ss -> new IndexedObject<>(ss, inv.mStoredFluidInternalSingle[ss]))
 							.filter(ss -> LongStacks.amount(ss.holded) > 0).map(ss -> {
 
-								return "#" + ss.index + ":" + ss.holded.getFluidStack().getLocalizedName() + "x"
+								return "#" + ss.index + ":" + StackNameTokens.of(ss.holded.getFluidStack()) + "x"
 										+ ss.holded.getStackSize();
 							}).collect(StringBuilder::new, (a, b) -> a.append(((a.length() == 0) ? "" : "\n") + b),
 									(a, b) -> a.append(b))
@@ -2455,6 +2456,7 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 			// ( ?sub.getInteger("patternID"):"△")
 			currenttip.add(prefix + "#" + s + " " + info + " " + cpinfo);
+			// The server knows only English names, so these hold name tokens for the client to resolve.
 			String lock_item = sub.getString("lock_item");
 			String lock_fluid = sub.getString("lock_fluid");
 			if ((!lock_item.isEmpty()) || (!lock_fluid.isEmpty())) {
@@ -2463,9 +2465,9 @@ public class BufferedDualInputHatch extends DualInputHatch
 
 			}
 			if (!lock_item.isEmpty())
-				Arrays.stream(lock_item.split("\n")).map(ss -> " " + ss).forEach(currenttip::add);
+				Arrays.stream(lock_item.split("\n")).map(ss -> " " + StackNameTokens.resolve(ss)).forEach(currenttip::add);
 			if (!lock_fluid.isEmpty())
-				Arrays.stream(lock_fluid.split("\n")).map(ss -> " " + ss).forEach(currenttip::add);
+				Arrays.stream(lock_fluid.split("\n")).map(ss -> " " + StackNameTokens.resolve(ss)).forEach(currenttip::add);
 
 		});
 		;

@@ -40,6 +40,7 @@ import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.nbthandlers.M
 import reobf.proghatches.gt.metatileentity.SuperChestME.UnlimitedWrapper;
 import reobf.proghatches.gt.metatileentity.util.IStoageCellUpdate;
 import reobf.proghatches.main.registration.Registration;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class NBTHatchMECatalyst extends MTEHatchCatalysts implements ICellContainer, IGridProxyable, IStoageCellUpdate {
@@ -314,9 +315,16 @@ public class NBTHatchMECatalyst extends MTEHatchCatalysts implements ICellContai
     }
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
 
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
         // onColorChangeServer(aBaseMetaTileEntity.getColorization());
         post();

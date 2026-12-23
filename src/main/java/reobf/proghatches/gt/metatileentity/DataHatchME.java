@@ -49,6 +49,7 @@ import gregtech.api.util.AssemblyLineUtils;
 import gregtech.api.util.GTRecipe.RecipeAssemblyLine;
 import gregtech.api.util.GTUtility;
 import reobf.proghatches.main.registration.Registration;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 import tectech.thing.casing.BlockGTCasingsTT;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
@@ -67,8 +68,15 @@ public class DataHatchME extends MTEHatchDataAccess implements IPowerChannelStat
     }
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
         updateCache(null, null);
 

@@ -124,6 +124,7 @@ import reobf.proghatches.item.ItemProgrammingCircuit;
 import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class LargeProgrammingCircuitProvider extends MTEEnhancedMultiBlockBase<LargeProgrammingCircuitProvider>
@@ -157,9 +158,16 @@ public class LargeProgrammingCircuitProvider extends MTEEnhancedMultiBlockBase<L
     boolean forceUpdatePattern;
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         forceUpdatePattern = true;
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
     }
 

@@ -152,6 +152,7 @@ import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
 import reobf.proghatches.net.MasterSetMessage;
 import reobf.proghatches.net.TryOpenPatternCIRBMessage;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
 public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch & IDualInputHatch & IMetaTileEntity>
@@ -1192,8 +1193,15 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
     private static final NumberFormatMUI numberFormatx = new NumberFormatMUI();
 
     @Override
+    public void onColorChangeServer(byte aColor) {
+        super.onColorChangeServer(aColor);
+        AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+    }
+
+    @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         super.onFirstTick(aBaseMetaTileEntity);
+        AEColorSync.sync(aBaseMetaTileEntity, getProxy());
         getProxy().onReady();
     }
 

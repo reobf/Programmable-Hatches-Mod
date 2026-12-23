@@ -106,6 +106,7 @@ import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
 import reobf.proghatches.util.SIDItemStack;
+import reobf.proghatches.gt.metatileentity.util.AEColorSync;
 
 @SuppressWarnings({ "deprecation", "unchecked" })
 @gregtech.api.interfaces.metatileentity.IMetaTileEntity.SkipGenerateDescription
@@ -429,7 +430,14 @@ public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBu
 		return getProxy().getNode();
 	}
 @Override
+public void onColorChangeServer(byte aColor) {
+    super.onColorChangeServer(aColor);
+    AEColorSync.sync(getBaseMetaTileEntity(), getProxy());
+}
+
+@Override
 public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
+	AEColorSync.sync(aBaseMetaTileEntity, getProxy());
 	getProxy().onReady();
 	fakeCPU().getWorldObj();
 	super.onFirstTick(aBaseMetaTileEntity);

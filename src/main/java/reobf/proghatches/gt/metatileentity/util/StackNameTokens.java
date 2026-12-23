@@ -13,7 +13,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 /**
- * Item and fluid names in text the server writes for a GUI. A dedicated server only knows English names, so it writes a
+ * Item and fluid names in text the server writes for a GUI or for Waila. A dedicated server only knows English names, so it writes a
  * token that says which item or fluid is meant, and the client puts the name in its own language there.
  */
 public final class StackNameTokens {

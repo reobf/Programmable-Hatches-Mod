@@ -70,6 +70,7 @@ import reobf.proghatches.gt.metatileentity.chance.ChanceData;
 import reobf.proghatches.gt.metatileentity.chance.ChanceMark;
 import reobf.proghatches.gt.metatileentity.cycle.CycleAnalysis;
 import reobf.proghatches.item.ItemProgrammingCircuit;
+import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.registration.Registration;
@@ -642,9 +643,10 @@ public class PalladiumLineTests {
                 String s = sb.toString();
                 if (a != null) {
                     Method name = Class.forName("reobf.proghatches.gt.metatileentity.CyclicPatternDualInputHatch$SKey")
-                        .getDeclaredMethod("name");
+                        .getDeclaredMethod("nameToken");
                     name.setAccessible(true);
-                    for (Object k : a.getItems()) s = s.replace(k.toString(), String.valueOf(name.invoke(k)));
+                    for (Object k : a.getItems()) s = s
+                        .replace(k.toString(), StackNameTokens.resolve((String) name.invoke(k)));
                 }
                 return s;
             } catch (ReflectiveOperationException e) {

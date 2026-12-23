@@ -126,6 +126,7 @@ import reobf.proghatches.gt.metatileentity.cycle.CycleItemSetting;
 import reobf.proghatches.gt.metatileentity.cycle.CycleLimits;
 import reobf.proghatches.gt.metatileentity.cycle.CyclePattern;
 import reobf.proghatches.gt.metatileentity.cycle.CycleWarning;
+import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import reobf.proghatches.item.ItemProgrammingCircuit;
 import reobf.proghatches.lang.LangManager;
@@ -253,11 +254,10 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
             return st.isFluid();
         }
 
-        String name() {
-            return st.isItem() ? ((IAEItemStack) st).getItemStack()
-                .getDisplayName()
-                : ((IAEFluidStack) st).getFluidStack()
-                    .getLocalizedName();
+        /** Stands for the name in text sent to the client; {@link #decode} puts it there in the client's language. */
+        String nameToken() {
+            return st.isItem() ? StackNameTokens.of(((IAEItemStack) st).getItemStack())
+                : StackNameTokens.of(((IAEFluidStack) st).getFluidStack());
         }
 
         @Override
@@ -2266,6 +2266,7 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
         for (int i = 0; i < lines.length; i++) {
             if (i > 0) sb.append('\n');
             String[] parts = lines[i].split("\u0001", -1);
+            for (int k = 0; k < parts.length; k++) parts[k] = StackNameTokens.resolve(parts[k]);
             if (parts.length < 2) {
                 sb.append(parts[0]);
                 continue;
@@ -2285,7 +2286,7 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
                 if (sb.length() > 0) sb.append(" + ");
                 sb.append(Math.multiplyExact(c.amount, mult))
                     .append(' ')
-                    .append(c.key.name());
+                    .append(c.key.nameToken());
             }
         } catch (ArithmeticException e) {
             return "overflow";
@@ -2301,7 +2302,7 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
         String key = "proghatches.cyclic.warn." + w.code.name()
             .toLowerCase(Locale.ROOT);
         String c = color(w.severity);
-        String name = w.key == null ? "" : w.key.name();
+        String name = w.key == null ? "" : w.key.nameToken();
         switch (w.code) {
             case INVALID_PATTERN:
             case SUBSTITUTION:
@@ -2340,7 +2341,7 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
         String line = enc(
             "",
             "proghatches.cyclic.row",
-            k.name(),
+            k.nameToken(),
             st == null ? 0 : st.stock,
             st == null ? 0 : st.owed,
             need < 0 ? "-" : String.valueOf(need));

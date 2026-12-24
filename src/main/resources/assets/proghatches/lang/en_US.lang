@@ -847,7 +847,7 @@ programmable_hatches.gt.capOverride.64=Set to value>=64 to override max capacity
 programmable_hatches.gt.capOverride=Set to a non-zero value to override max capacity.
 proghatch.circuit_interceptor.tooltip.0=Prevent Crafting CPU from using Programming Circuits in stocking.
 proghatch.circuit_interceptor.tooltip.1=Thus force it to craft them from Circuit Providers.
-programmable_hatches.gt.holder.max=Left click this button with item to recoed, %s at max.
+programmable_hatches.gt.holder.max=Left click this button with item to record, %s at max.
 programmable_hatches.gt.holder.apply=Left click to overwrite circuit slot, right click to erase.
 item.proghatch.cover.dedicated.90=Basic Circuit Holder
 item.proghatch.cover.dedicated.91=Good Circuit Holder

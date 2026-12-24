@@ -21,10 +21,10 @@ item.prog_toolkit.name.tooltip.3=to corresponding §fProgramming Circuit
 item.prog_toolkit.name.tooltip.4=SHIFT+RMB to switch between modes
 item.prog_toolkit.name.tooltip.mode.0=Disabled
 item.prog_toolkit.name.tooltip.mode.1=Normal Mode
-item.prog_toolkit.name.tooltip.mode.2=Add empty progcircuit if no NC inputs
+item.prog_toolkit.name.tooltip.mode.2=Add an empty programming circuit if no NC inputs
 item.prog_toolkit.name.tooltip.mode.3.1=Clear Mode
-item.prog_toolkit.name.tooltip.mode.3.2=Right click a interface to clear all pattern's progcircuit
-item.prog_toolkit.chat.pattern_cleaned=Successfully cleaned %s pattern's progcircuit
+item.prog_toolkit.name.tooltip.mode.3.2=Right click a interface to clear all pattern's programming circuit
+item.prog_toolkit.chat.pattern_cleaned=Successfully cleaned %s pattern's programming circuit
 
 item.pattern_generator.name=Pattern Generator
 item.pattern_generator.name.tooltip.0=Reads recipes from the recipe map of a GT machine item

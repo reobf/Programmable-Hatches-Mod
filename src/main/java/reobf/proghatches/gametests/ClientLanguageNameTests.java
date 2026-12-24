@@ -1,5 +1,6 @@
 package reobf.proghatches.gametests;
 
+import static com.gtnewhorizons.horizonqa.api.TestPos.at;
 import static reobf.proghatches.gametests.ChancePatternTests.ae;
 
 import java.io.ByteArrayInputStream;
@@ -16,6 +17,7 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraft.util.StringTranslate;
 import net.minecraft.world.World;
@@ -26,6 +28,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
+import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 import com.mojang.authlib.GameProfile;
@@ -35,12 +38,16 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.ItemList;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.util.GTUtility;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch;
 import reobf.proghatches.gt.metatileentity.CyclicPatternDualInputHatch;
+import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.item.ItemProgrammingCircuit;
 import reobf.proghatches.main.Config;
@@ -122,11 +129,7 @@ public class ClientLanguageNameTests {
                 ((IAEFluidStack[]) LongInputBufferTests.field(buffer, "mStoredFluidInternalSingle"))[0] = AEFluidStack
                     .create(new FluidStack(FluidRegistry.WATER, 250));
 
-                World world = helper.getWorld();
-                FakePlayer player = new FakePlayer((WorldServer) world, new GameProfile(UUID.randomUUID(), "WailaTest"));
-                NBTTagCompound data = new NBTTagCompound();
-                hatch.getWailaNBTData(player, (TileEntity) te, data, world, te.getXCoord(), te.getYCoord(), te.getZCoord());
-
+                NBTTagCompound data = sent(helper, te);
                 List<String> english = waila(hatch, te, data);
                 helper.assertTrue(english.contains(" #0:" + wool.getDisplayName() + "x5"), "The item should be listed: " + english);
                 helper.assertTrue(english.contains(" #0:Waterx250"), "The fluid should be listed: " + english);
@@ -139,8 +142,86 @@ public class ClientLanguageNameTests {
             .thenSucceed();
     }
 
+    /** A slave names its master: after the machine the master feeds, after the master itself, or as the player named it. */
+    @GameTest(template = "sifter", timeoutTicks = 100)
+    public static void slaveWailaNamesFollowTheClientLanguage(GameTestHelper helper) {
+        int[] slaves = { Registration.SlaveOffset, Registration.MappingSlaveOffset, Registration.PatternMappingSlaveOffset,
+            Registration.SlaveBusOffset, Registration.SlaveHatchOffset };
+        helper.startSequence()
+            .thenExecute("read the Waila text of every slave in another language", () -> {
+                ChancePatternTests.buildSifter(helper, true, false);
+                PatternDualInputHatch inSifter = helper.assertInstanceOf(
+                    PatternDualInputHatch.class,
+                    helper.gtnh()
+                        .metaTileEntity(ChancePatternTests.HATCH),
+                    "The pattern hatch should be placed");
+                TestPos alone = at(3, 3, 3), pos = at(4, 3, 3);
+                IGregTechTileEntity buffered = ChancePatternTests
+                    .place(helper, alone, Config.metaTileEntityOffset + Registration.BufferedDualInputHatchOffset, ForgeDirection.WEST);
+                ItemStack sifter = ItemList.LargeSifter.get(1), hatch = buffered.getMetaTileEntity()
+                    .getStackForm(1);
+
+                for (int offset : slaves) {
+                    IGregTechTileEntity te = ChancePatternTests
+                        .place(helper, pos, Config.metaTileEntityOffset + offset, ForgeDirection.WEST);
+                    String what = te.getMetaTileEntity()
+                        .getClass()
+                        .getSimpleName();
+                    named(helper, te, inSifter.getBaseMetaTileEntity(), sifter, what + " of a hatch in a sifter");
+                    named(helper, te, buffered, hatch, what + " of a hatch without a machine");
+
+                    inSifter.setCustomName("我的 Hatch");
+                    link(te, inSifter.getBaseMetaTileEntity());
+                    List<String> tip = waila((MetaTileEntity) te.getMetaTileEntity(), te, sent(helper, te));
+                    helper.assertTrue(tip.contains(gold("我的 Hatch")), what + " should keep a custom name: " + tip);
+                    inSifter.setCustomName(null);
+                }
+            })
+            .thenSucceed();
+    }
+
+    private static void named(GameTestHelper helper, IGregTechTileEntity slave, IGregTechTileEntity master,
+        ItemStack name, String what) {
+        link(slave, master);
+        NBTTagCompound data = sent(helper, slave);
+        MetaTileEntity mte = (MetaTileEntity) slave.getMetaTileEntity();
+        List<String> english = waila(mte, slave, data);
+        helper.assertTrue(english.contains(gold(name.getDisplayName())), what + " should show " + name.getDisplayName() + ": " + english);
+        in(GregTechAPI.METATILEENTITIES[name.getItemDamage()].getLocalNameKey(), "主仓名", () -> {
+            List<String> tip = waila(mte, slave, data);
+            helper.assertTrue(tip.contains(gold("主仓名")), what + " should show the client's name: " + tip);
+        });
+    }
+
+    private static String gold(String name) {
+        return EnumChatFormatting.GOLD + name + EnumChatFormatting.RESET;
+    }
+
+    private static void link(IGregTechTileEntity slave, IGregTechTileEntity master) {
+        try {
+            Method m = slave.getMetaTileEntity()
+                .getClass()
+                .getDeclaredMethod("trySetMasterFromCoord", int.class, int.class, int.class);
+            m.setAccessible(true);
+            if (m.invoke(slave.getMetaTileEntity(), master.getXCoord(), (int) master.getYCoord(), master.getZCoord()) == null)
+                throw new AssertionError(slave.getMetaTileEntity() + " should link to " + master.getMetaTileEntity());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** What the server sends when a player looks at the machine. */
+    private static NBTTagCompound sent(GameTestHelper helper, IGregTechTileEntity te) {
+        World world = helper.getWorld();
+        FakePlayer player = new FakePlayer((WorldServer) world, new GameProfile(UUID.randomUUID(), "WailaTest"));
+        NBTTagCompound data = new NBTTagCompound();
+        ((MetaTileEntity) te.getMetaTileEntity())
+            .getWailaNBTData(player, (TileEntity) te, data, world, te.getXCoord(), te.getYCoord(), te.getZCoord());
+        return data;
+    }
+
     /** The lines the client shows for data the server sent. */
-    private static List<String> waila(BufferedDualInputHatch hatch, IGregTechTileEntity te, NBTTagCompound data) {
+    private static List<String> waila(MetaTileEntity hatch, IGregTechTileEntity te, NBTTagCompound data) {
         List<String> tip = new ArrayList<>();
         ClassLoader loader = IWailaDataAccessor.class.getClassLoader();
         IWailaDataAccessor accessor = (IWailaDataAccessor) Proxy

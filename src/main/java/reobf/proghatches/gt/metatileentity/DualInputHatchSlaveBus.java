@@ -37,6 +37,7 @@ import gregtech.common.tileentities.machines.IRecipeProcessingAwareHatch;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import reobf.proghatches.gt.metatileentity.util.IDataCopyablePlaceHolder;
+import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.gt.metatileentity.util.IPHDual;
 import reobf.proghatches.gt.metatileentity.util.IRecipeProcessingAwareDualHatch;
 import reobf.proghatches.gt.metatileentity.util.polyfill.INeoDualInputInventory;
@@ -268,12 +269,14 @@ public class DualInputHatchSlaveBus<T extends MetaTileEntity & IDualInputHatch &
         }
 
         if (tag.hasKey("masterName")) {
-            currenttip.add(EnumChatFormatting.GOLD + tag.getString("masterName") + EnumChatFormatting.RESET);
+            currenttip.add(
+                EnumChatFormatting.GOLD + StackNameTokens.resolve(tag.getString("masterName")) + EnumChatFormatting.RESET);
         }
 
         super.getWailaBody(itemStack, currenttip, accessor, config);
     }
 
+    /** The name to send to the client, which resolves the {@link StackNameTokens} in it. */
     public String getNameOf(T tg) {
 
         if (tg instanceof ICustomNameObject) {
@@ -284,11 +287,9 @@ public class DualInputHatchSlaveBus<T extends MetaTileEntity & IDualInputHatch &
 
         StringBuilder name = new StringBuilder();
         if (tg instanceof ICraftingMedium && ((ICraftingMedium) tg).getCrafterIcon() != null) {
-            name.append(
-                ((ICraftingMedium) tg).getCrafterIcon()
-                    .getDisplayName());
+            name.append(StackNameTokens.of(((ICraftingMedium) tg).getCrafterIcon()));
         } else {
-            name.append(tg.getLocalName());
+            name.append(StackNameTokens.of(tg.getStackForm(1)));
         }
 
         return name.toString();

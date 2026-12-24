@@ -817,10 +817,10 @@ item.proghatch.cover.dedicated.tooltips.100.2=Or else try to find ME Cover and c
 item.proghatch.cover.dedicated.tooltips.100.3=Does not require channels, neither does it carry one.
 item.proghatch.cover.dedicated.100=Level Control Cover
 programmable_hatches.gt.cmmode.0=MA Mode
-programmable_hatches.gt.cmmode.1=Molcular Assembler Mode, directly accepts materials from patterns, pypassing the inventory interaction.
+programmable_hatches.gt.cmmode.1=Molecular Assembler Mode, directly accepts materials from patterns, pypassing the inventory interaction.
 programmable_hatches.gt.cmmode.2=Just like MA, you don't need to turn Blocking Mode on.
 programmable_hatches.gt.cmmode.3=Do not use Dual Interface, even if your pattern contains fluid.
-programmable_hatches.gt.cmmode.4=Does not accept items from cache of Interface(just like Molcular Assembler).
+programmable_hatches.gt.cmmode.4=Does not accept items from cache of Interface(just like Molecular Assembler).
 programmable_hatches.gt.cmmode.5=So do not place unexpected TEs around, or Interface will be tricked into pushing materials into cache!
 programmable_hatches.gt.cmmode.6=This happens even it TE has no inventory in some version, or just use Interface in panel form.
 proghatches.levelcontrolcover.invert.0=On if >=amount

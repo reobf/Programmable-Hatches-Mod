@@ -141,6 +141,7 @@ import reobf.proghatches.gt.metatileentity.PatternDualInputHatch.DA;
 import reobf.proghatches.gt.metatileentity.bufferutil.ItemStackG;
 import reobf.proghatches.gt.metatileentity.bufferutil.LongWrapper;
 import reobf.proghatches.gt.metatileentity.util.IDataCopyablePlaceHolder;
+import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.gt.metatileentity.util.IMultiplePatternPushable;
 import reobf.proghatches.gt.metatileentity.util.ISpecialOptimize;
 import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
@@ -544,7 +545,8 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         }
 
         if (tag.hasKey("masterName")) {
-            currenttip.add(EnumChatFormatting.GOLD + tag.getString("masterName") + EnumChatFormatting.RESET);
+            currenttip.add(
+                EnumChatFormatting.GOLD + StackNameTokens.resolve(tag.getString("masterName")) + EnumChatFormatting.RESET);
         }
 
         super.getWailaBody(itemStack, currenttip, accessor, config);
@@ -569,6 +571,7 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         super.getWailaNBTData(player, tile, tag, world, x, y, z);
     }
 
+    /** The name to send to the client, which resolves the {@link StackNameTokens} in it. */
     public String getNameOf(T tg) {
 
         if (tg instanceof ICustomNameObject) {
@@ -579,11 +582,9 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
 
         StringBuilder name = new StringBuilder();
         if (tg instanceof ICraftingMedium && ((ICraftingMedium) tg).getCrafterIcon() != null) {
-            name.append(
-                ((ICraftingMedium) tg).getCrafterIcon()
-                    .getDisplayName());
+            name.append(StackNameTokens.of(((ICraftingMedium) tg).getCrafterIcon()));
         } else {
-            name.append(tg.getLocalName());
+            name.append(StackNameTokens.of(tg.getStackForm(1)));
         }
 
         return name.toString();

@@ -991,7 +991,10 @@ public class CyclicPatternDualInputHatch extends PatternDualInputHatch {
     @Override
     public void provideCrafting(ICraftingProviderHelper h) {
         if (!isActive()) return;
-        for (ICraftingPatternDetails d : offered) h.addCraftingOption(this, d);
+        for (ICraftingPatternDetails d : offered) {
+            patternPriority.apply(d, 0);
+            h.addCraftingOption(this, d);
+        }
     }
 
     @Override

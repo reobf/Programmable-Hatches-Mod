@@ -145,6 +145,7 @@ import reobf.proghatches.gt.metatileentity.util.StackNameTokens;
 import reobf.proghatches.gt.metatileentity.util.IMultiplePatternPushable;
 import reobf.proghatches.gt.metatileentity.util.ISpecialOptimize;
 import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
+import reobf.proghatches.gt.metatileentity.util.PatternPriority;
 import reobf.proghatches.lang.LangManager;
 import reobf.proghatches.main.Config;
 import reobf.proghatches.main.MyMod;
@@ -342,7 +343,7 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         aNBT.setBoolean("allowopt", allowopt);
         aNBT.setBoolean("inherit", inherit);
         aNBT.setBoolean("normalopt", normalopt);
-        
+        patternPriority.save(aNBT);
     }
 
     @Override
@@ -377,6 +378,7 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
         if(!aNBT.hasKey("inherit"))aNBT.setBoolean("inherit", true);
         inherit=aNBT.getBoolean("inherit");
         normalopt=aNBT.getBoolean("normalopt");
+        patternPriority.load(aNBT);
     }
 
     @Override
@@ -1132,6 +1134,7 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
             }
 
             if (patternItemCache[index] == pattern[index]) {// just compare object id
+                patternPriority.apply(patternDetailCache[index], index);
                 craftingTracker.addCraftingOption(this, patternDetailCache[index]);
                 continue;
             }
@@ -1152,6 +1155,7 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
             }
             patternItemCache[index] = pattern[index];
             patternDetailCache[index] = multiplier[index] == 1 ? details : new DA(details, multiplier[index]);
+            patternPriority.apply(patternDetailCache[index], index);
             craftingTracker.addCraftingOption(this, patternDetailCache[index]);
         }
 
@@ -1161,6 +1165,11 @@ public class PatternDualInputHatchInventoryMappingSlave<T extends DualInputHatch
     {
         Arrays.fill(multiplier, 1);
     }
+
+    public final PatternPriority patternPriority = new PatternPriority(() -> {
+        markDirty();
+        onPatternChange();
+    });
 
     public void refresh() {
         for (int i = 0; i < patternItemCache.length; i++) {
@@ -1326,7 +1335,7 @@ public boolean playerConfigClient;
     }
 
     // IDataCopyable (Matter Manipulator): copies the master link, the wire-cutter additionalConnection
-    // toggle, the 36 per-slot pattern multipliers and the allowopt/inherit/normalopt toggles.
+    // toggle, the 36 per-slot pattern multipliers, the allowopt/inherit/normalopt toggles and the priority.
     // Deliberately NOT copied: pattern[] (real encoded pattern items, dropped by onBlockDestroyed),
     // the AE grid proxy (per-block network identity) and customName (a per-block label, not behaviour).
     @Override
@@ -1342,7 +1351,7 @@ public boolean playerConfigClient;
         ret.setBoolean("allowopt", allowopt);
         ret.setBoolean("inherit", inherit);
         ret.setBoolean("normalopt", normalopt);
-
+        patternPriority.save(ret);
         return ret;
     }
 
@@ -1374,6 +1383,8 @@ public boolean playerConfigClient;
         if (nbt.hasKey("allowopt")) allowopt = nbt.getBoolean("allowopt");
         if (nbt.hasKey("inherit")) inherit = nbt.getBoolean("inherit");
         if (nbt.hasKey("normalopt")) normalopt = nbt.getBoolean("normalopt");
+        patternPriority.paste(nbt);
+        onPatternChange();
         return true;
     }
 
@@ -1504,14 +1515,11 @@ public boolean playerConfigClient;
 		IPanelHandler patternPanel = syncManager
 			.syncedPanel("pattern_panel", true, (manager, handler) -> createPatternWindow2(manager, handler));
 
-		builder.child(new com.cleanroommc.modularui.widgets.ButtonWidget<>().onMousePressed(mouseButton -> {
-			patternPanel.openPanel();
-			return patternPanel.isPanelOpen();
-		})
+		builder.child(patternPriority.button(syncManager, patternPanel,
+			IKey.str(LangManager.translateToLocalFormatted("programmable_hatches.gt.pattern.mapping")))
 			.background(GTGuiTextures.BUTTON_STANDARD, GTGuiTextures.OVERLAY_BUTTON_PLUS_LARGE)
-			.tooltip(t -> t.addLine(
-				IKey.str(LangManager.translateToLocalFormatted("programmable_hatches.gt.pattern.mapping"))))
 			.size(16, 16)
+			.name("open_patterns")
 			.pos(getGUIWidth() - 18 - 3, 5 + 16 + 2));
 
 		// Open-host button: the click is synced to the server, which validates (host set & alive)

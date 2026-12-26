@@ -574,7 +574,10 @@ private void postChangeInner(StorageChannel c,IAEItemStack is){
     @Override
     public void provideCrafting(ICraftingProviderHelper craftingTracker) {
         if (!isActive()) return;
-        for (ICraftingPatternDetails d : offeredPatterns()) craftingTracker.addCraftingOption(this, d);
+        for (ICraftingPatternDetails d : offeredPatterns()) {
+            patternPriority.apply(d, 0);
+            craftingTracker.addCraftingOption(this, d);
+        }
     }
 
     public static ICraftingPatternDetails basePattern(ICraftingPatternDetails d) {
@@ -613,13 +616,11 @@ private void postChangeInner(StorageChannel c,IAEItemStack is){
         syncManager.syncValue("gen_multiplier", new IntSyncValue(() -> genMultiplier, v -> genMultiplier = v));
         IPanelHandler panel = syncManager.syncedPanel("gen_multiplier_panel", true,
             (manager, handler) -> createMultiplierWindow(manager));
-        builder.child(new ButtonWidget<>().onMousePressed(mouseButton -> {
-            panel.openPanel();
-            return panel.isPanelOpen();
-        })
+        builder.child(patternPriority.button(syncManager, panel,
+            IKey.lang("proghatches.gen_multiplier", () -> new Object[] { genMultiplier }))
             .background(GTGuiTextures.BUTTON_STANDARD, GTGuiTextures.OVERLAY_BUTTON_BATCH_MODE_ON)
-            .tooltip(t -> t.addLine(IKey.lang("proghatches.gen_multiplier", () -> new Object[] { genMultiplier })))
             .size(16, 16)
+            .name("open_multiplier")
             .pos(getGUIWidth() - 18 - 3, 5 + 16 + 2 + 16 + 2));
     }
 

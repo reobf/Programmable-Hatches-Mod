@@ -117,6 +117,7 @@ import reobf.proghatches.gt.metatileentity.chance.ChanceData;
 import reobf.proghatches.gt.metatileentity.chance.ChanceMark;
 import reobf.proghatches.gt.metatileentity.util.IMultiplePatternPushable;
 import reobf.proghatches.gt.metatileentity.util.IDataCopyablePlaceHolder;
+import reobf.proghatches.gt.metatileentity.util.PatternPriority;
 import reobf.proghatches.gt.metatileentity.util.PushStaging;
 import reobf.proghatches.gt.metatileentity.util.ISpecialOptimize;
 import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
@@ -465,6 +466,11 @@ public class PatternDualInputHatch extends BufferedDualInputHatch implements ICr
         Arrays.fill(multiplier, 1);
     }
 
+    public final PatternPriority patternPriority = new PatternPriority(() -> {
+        markDirty();
+        onPatternChange();
+    });
+
     public void refresh() {
         for (int i = 0; i < patternItemCache.length; i++) {
             patternItemCache[i] = null;
@@ -572,6 +578,7 @@ public int page() {
         }
         restrictToInt=aNBT.getBoolean("restrictToInt" );
         allowopt=aNBT.getBoolean("allowopt");normalopt=aNBT.getBoolean("normalopt");
+        patternPriority.load(aNBT);
         updateValidGridProxySides();
     }
 
@@ -594,6 +601,7 @@ public int page() {
         aNBT.setIntArray("multiplier", multiplier);
         aNBT.setBoolean("restrictToInt", restrictToInt); 
         aNBT.setBoolean("allowopt", allowopt);  aNBT.setBoolean("normalopt", normalopt);
+        patternPriority.save(aNBT);
         super.saveNBTData(aNBT);
     }
 
@@ -616,6 +624,7 @@ public int page() {
         ret.setBoolean("allowopt", allowopt);
         ret.setBoolean("normalopt", normalopt);
         ret.setBoolean("additionalConnection", additionalConnection);
+        patternPriority.save(ret);
         return ret;
     }
 
@@ -634,6 +643,7 @@ public int page() {
         if (nbt.hasKey("allowopt")) allowopt = nbt.getBoolean("allowopt");
         if (nbt.hasKey("normalopt")) normalopt = nbt.getBoolean("normalopt");
         if (nbt.hasKey("additionalConnection")) additionalConnection = nbt.getBoolean("additionalConnection");
+        patternPriority.paste(nbt);
         if (!super.pasteCopiedData(player, nbt)) return false;
         if (getBaseMetaTileEntity() != null) {
             // what the wire cutter calls after flipping additionalConnection, and what the multiplier
@@ -1093,6 +1103,7 @@ public int page() {
     public void provideCrafting(ICraftingProviderHelper craftingTracker) {
         if (!isActive()) return;
 
+        int slots = getPatterns().getSizeInventory();
         for (int index = 0; index < pattern.length; index++) {
             ItemStack slot = pattern[index];
 
@@ -1121,7 +1132,11 @@ public int page() {
                     patternDetailCache[index] = multiplier[index] == 1 ? details : new DA(details, multiplier[index]);
                 }
             }
-            if (patternDetailCache[index] != null) craftingTracker.addCraftingOption(this, patternDetailCache[index]);
+            if (patternDetailCache[index] != null) {
+                // more slots than an interface has share its 36 steps, so that all of them stay within one number
+                patternPriority.apply(patternDetailCache[index], index * PatternPriority.SLOTS / slots);
+                craftingTracker.addCraftingOption(this, patternDetailCache[index]);
+            }
 
         }
 
@@ -1504,13 +1519,9 @@ public int getCircuitSlot() {
 		IPanelHandler patternPanel = syncManager.syncedPanel("pattern_panel", true,
 			(manager, handler) -> createPatternWindow2(manager, handler));
 
-		builder.child(new com.cleanroommc.modularui.widgets.ButtonWidget<>().onMousePressed(mouseButton -> {
-			patternPanel.openPanel();
-			return patternPanel.isPanelOpen();
-		})
+		builder.child(patternPriority.button(syncManager, patternPanel,
+			IKey.str(LangManager.translateToLocalFormatted("programmable_hatches.gt.pattern")))
 			.background(GTGuiTextures.BUTTON_STANDARD, GTGuiTextures.OVERLAY_BUTTON_PLUS_LARGE)
-			.tooltip(t -> t.addLine(
-				IKey.str(LangManager.translateToLocalFormatted("programmable_hatches.gt.pattern"))))
 			.size(16, 16)
 			.name("open_patterns")
 			.pos(getGUIWidth() - 18 - 3, 5 + 16 + 2 + 16 + 2));

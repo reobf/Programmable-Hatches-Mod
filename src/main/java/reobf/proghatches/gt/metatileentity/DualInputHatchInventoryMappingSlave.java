@@ -468,6 +468,15 @@ public class DualInputHatchInventoryMappingSlave<T extends MetaTileEntity & IDua
         return name.toString();
     }
 
+    /** AE2 names an ME interface next to this block after the icon: the machine the linked hatch belongs to. */
+    @Override
+    public ItemStack getMachineCraftingIcon() {
+        T hatch = getMaster();
+        ItemStack machine = hatch == null ? null : hatch.getMachineCraftingIcon();
+        // a copy, because an interface with a custom name writes that name on the stack
+        return machine == null ? super.getMachineCraftingIcon() : machine.copy();
+    }
+
     @Override
     public boolean isFacingValid(ForgeDirection facing) {
 

@@ -12,8 +12,11 @@ import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTestHolder;
 
+import appeng.api.AEApi;
+import appeng.tile.misc.TileInterface;
 import gregtech.api.enums.ItemList;
 import gregtech.api.util.GTUtility;
+import reobf.proghatches.gt.metatileentity.DualInputHatchInventoryMappingSlave;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatchInventoryMappingSlave;
 import reobf.proghatches.main.Config;
@@ -144,6 +147,64 @@ public class InterfaceTerminalNameTests {
             sifter.getDisplayName(),
             clientName(hatch.getRawName(), hatch.getDisplayRep()),
             "The mirror's custom name stays off the hatch");
+        helper.succeed();
+    }
+
+    /** The plain mirror takes no patterns: an ME interface next to it does, and is the entry in the terminal. */
+    @GameTest(template = "sifter", timeoutTicks = 200)
+    public static void interfaceAtAMirrorIsNamedAfterTheMachine(GameTestHelper helper) {
+        ChancePatternTests.buildSifter(helper, true, Config.metaTileEntityOffset + Registration.PatternOffset);
+        DualInputHatchInventoryMappingSlave<?> mirror = helper.assertInstanceOf(
+            DualInputHatchInventoryMappingSlave.class,
+            ChancePatternTests
+                .place(
+                    helper,
+                    at(0, 4, 3),
+                    Config.metaTileEntityOffset + Registration.MappingSlaveOffset,
+                    ForgeDirection.UP)
+                .getMetaTileEntity(),
+            "The mirror should be placed");
+        helper.setBlock(
+            at(0, 5, 3),
+            AEApi.instance()
+                .definitions()
+                .blocks()
+                .iface()
+                .maybeBlock()
+                .get());
+        TestPos pos = helper.absolute(at(0, 5, 3));
+        TileInterface iface = (TileInterface) helper.getWorld()
+            .getTileEntity(pos.x(), pos.y(), pos.z());
+        helper.assertEquals(
+            mirror.getStackForm(1)
+                .getUnlocalizedName(),
+            iface.getInterfaceDuality()
+                .getRawTermName(),
+            "An unlinked mirror goes by its own name");
+
+        TestPos master = helper.absolute(ChancePatternTests.HATCH);
+        helper.assertNotNull(
+            mirror.trySetMasterFromCoord(master.x(), master.y(), master.z()),
+            "The mirror links to the hatch");
+        ItemStack sifter = ItemList.LargeSifter.get(1);
+        helper.assertEquals(
+            sifter.getUnlocalizedName(),
+            iface.getInterfaceDuality()
+                .getRawTermName(),
+            "The interface is named after the machine of the linked hatch");
+
+        iface.setCustomName("line 1");
+        helper.assertEquals(
+            "line 1",
+            iface.getInterfaceDuality()
+                .getCrafterIcon()
+                .getDisplayName(),
+            "A custom name replaces the machine's");
+        helper.assertEquals(
+            sifter.getDisplayName(),
+            hatch(helper).getMachineCraftingIcon()
+                .getDisplayName(),
+            "The custom name stays off the hatch");
         helper.succeed();
     }
 

@@ -4,7 +4,6 @@ import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 import static com.gtnewhorizons.horizonqa.api.TestPos.at;
 import static reobf.proghatches.gametests.ChancePatternTests.ae;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -18,22 +17,11 @@ import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.cleanroommc.modularui.api.IGuiHolder;
-import com.cleanroommc.modularui.api.RecipeViewerSettings;
-import com.cleanroommc.modularui.factory.PosGuiData;
-import com.cleanroommc.modularui.screen.ModularContainer;
-import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.screen.UISettings;
-import com.cleanroommc.modularui.value.sync.ModularSyncManager;
-import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.ValueSyncHandler;
-import com.cleanroommc.modularui.widget.WidgetTree;
-import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.gtnewhorizons.horizonqa.api.TestPos;
 import com.gtnewhorizons.horizonqa.api.annotation.GameTest;
@@ -61,7 +49,6 @@ import appeng.tile.misc.TileInterface;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
-import io.netty.buffer.Unpooled;
 import reobf.proghatches.gt.metatileentity.CyclicPatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatch;
 import reobf.proghatches.gt.metatileentity.PatternDualInputHatchInventoryMappingSlave;
@@ -274,69 +261,28 @@ public class PatternPriorityTests {
             String button = generated ? "open_multiplier" : "open_patterns";
             String window = generated ? "gen_multiplier_panel" : "pattern_panel";
 
-            Gui left = new Gui(helper, machine);
-            left.click(button, 0);
+            ServerGui left = new ServerGui(helper, machine);
+            left.press(button, 0);
             helper.assertTrue(left.isOpen(window), "The left click should open the button's own window of machine " + id);
             helper.assertFalse(left.isOpen("pattern_priority_panel"), "The left click should not open the priority of " + id);
 
-            Gui right = new Gui(helper, machine);
-            right.click(button, 1);
+            ServerGui right = new ServerGui(helper, machine);
+            right.press(button, 1);
             helper.assertTrue(right.isOpen("pattern_priority_panel"), "The right click should open the priority of " + id);
             helper.assertFalse(right.isOpen(window), "The right click should not open the other window of " + id);
 
-            right.type(8);
+            right.send(
+                "pattern_priority_window",
+                "auto_sync:pattern_priority_window:0",
+                ValueSyncHandler.SYNC_VALUE,
+                packet -> packet.writeVarIntToBuffer(8));
             helper.assertEquals(8, priority(machine).get(), "The number typed by the client should reach machine " + id);
-            helper.assertTrue(right.tooltipChanged(), "The tooltip on the client should learn the number of " + id);
+            helper.assertTrue(
+                right.value("patternPriority", 0)
+                    .updateCacheFromSource(false),
+                "The tooltip on the client should learn the number of " + id);
         }
         helper.succeed();
-    }
-
-    private static final class Gui {
-
-        private final ModularSyncManager sync = new ModularSyncManager(false);
-        private final PanelSyncManager main = new PanelSyncManager(sync, true);
-        private final ModularPanel panel;
-
-        @SuppressWarnings("unchecked")
-        Gui(GameTestHelper helper, MetaTileEntity machine) {
-            FakePlayer player = player(helper);
-            var tile = machine.getBaseMetaTileEntity();
-            PosGuiData data = new PosGuiData(player, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
-            UISettings settings = new UISettings(RecipeViewerSettings.DUMMY);
-            panel = ((IGuiHolder<PosGuiData>) machine).buildUI(data, main, settings);
-            WidgetTree.collectSyncValues(main, panel);
-            new ModularContainer().construct(player, sync, settings, panel.getName(), data);
-        }
-
-        void click(String name, int mouseButton) {
-            ButtonWidget<?> button = WidgetTree.findFirstWithName(panel, name, ButtonWidget.class);
-            button.playClickSound(false);
-            button.onMousePressed(mouseButton);
-        }
-
-        boolean isOpen(String window) {
-            return main.findPanelHandlerNullable(window)
-                .isPanelOpen();
-        }
-
-        void type(int number) {
-            PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
-            packet.writeVarIntToBuffer(number);
-            try {
-                sync.receiveWidgetUpdate(
-                    "pattern_priority_window",
-                    "auto_sync:pattern_priority_window:0",
-                    false,
-                    ValueSyncHandler.SYNC_VALUE,
-                    packet);
-            } catch (IOException e) {
-                throw new AssertionError(e);
-            }
-        }
-
-        boolean tooltipChanged() {
-            return ((ValueSyncHandler<?, ?>) main.findSyncHandlerNullable("patternPriority", 0)).updateCacheFromSource(false);
-        }
     }
 
     private static MetaTileEntity machine(GameTestHelper helper, TestPos pos, int offset, ForgeDirection facing) {

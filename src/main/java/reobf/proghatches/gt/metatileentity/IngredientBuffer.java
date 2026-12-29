@@ -16,6 +16,18 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.UITexture;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.ToggleButton;
+import com.cleanroommc.modularui.widgets.slot.FluidSlot;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.glodblock.github.loader.ItemAndBlockHolder;
 import com.google.common.collect.ImmutableMap;
 import com.gtnewhorizons.modularui.api.drawable.IDrawable;
@@ -30,7 +42,6 @@ import com.gtnewhorizons.modularui.common.widget.SlotGroup;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.Textures.BlockIcons;
-import gregtech.api.gui.modularui.GTUIInfos;
 import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.gui.modularui.GUITextureSet;
 import gregtech.api.interfaces.ITexture;
@@ -38,6 +49,8 @@ import gregtech.api.interfaces.modularui.IAddUIWidgets;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTETieredMachineBlock;
+import gregtech.api.modularui2.GTGuiTextures;
+import gregtech.api.modularui2.GTGuis;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.GTUtility;
 import reobf.proghatches.gt.metatileentity.util.IDataCopyablePlaceHolder;
@@ -624,10 +637,50 @@ public class IngredientBuffer extends MTETieredMachineBlock implements IAddUIWid
 
     }
 
+    /** All slots at once: the items, and below them the buttons and the fluids. */
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        ModularPanel panel = GTGuis.mteTemplatePanelBuilder(this, data, syncManager, uiSettings)
+            .doesAddGregTechLogo(false)
+            .build();
+        syncManager.registerSlotGroup("items", 9);
+        int rows = mInventory.length / 9;
+        for (int i = 0; i < mInventory.length; i++) panel.child(
+            new ItemSlot().slot(new ModularSlot(inventoryHandler, i).slotGroup("items"))
+                .pos(7 + i % 9 * 18, 7 + (3 - rows) * 9 + i / 9 * 18));
+        panel.child(
+            autoOutput(
+                "fluid_output",
+                new BooleanSyncValue(() -> mFluidTransfer, v -> mFluidTransfer = v),
+                GTGuiTextures.OVERLAY_BUTTON_AUTOOUTPUT_FLUID,
+                FLUID_TRANSFER_TOOLTIP,
+                syncManager).pos(7, 63));
+        panel.child(
+            autoOutput(
+                "item_output",
+                new BooleanSyncValue(() -> mItemTransfer, v -> mItemTransfer = v),
+                GTGuiTextures.OVERLAY_BUTTON_AUTOOUTPUT_ITEM,
+                ITEM_TRANSFER_TOOLTIP,
+                syncManager).pos(25, 63));
+        for (int i = 0; i < fluidTanks.length; i++) panel.child(
+            new FluidSlot().syncHandler(new FluidSlotSyncHandler(fluidTanks[i]))
+                .pos(169 - (fluidTanks.length - i) * 18, 63));
+        return panel;
+    }
+
+    private static ToggleButton autoOutput(String id, BooleanSyncValue value, UITexture icon, String tooltip,
+        PanelSyncManager syncManager) {
+        syncManager.syncValue(id, value.allowC2S());
+        return new ToggleButton().value(value)
+            .overlay(icon)
+            .tooltip(t -> t.addLine(IKey.lang(tooltip)))
+            .size(18, 18);
+    }
+
     @Override
     public boolean onRightclick(IGregTechTileEntity aBaseMetaTileEntity, EntityPlayer aPlayer) {
 
-        GTUIInfos.openGTTileEntityUI(aBaseMetaTileEntity, aPlayer);
+        openGui(aPlayer);
         return true;
     }
 

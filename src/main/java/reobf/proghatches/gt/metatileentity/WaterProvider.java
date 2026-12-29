@@ -15,6 +15,13 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.google.common.collect.ImmutableMap;
 import com.gtnewhorizons.modularui.api.drawable.IDrawable;
 import com.gtnewhorizons.modularui.api.forge.IItemHandlerModifiable;
@@ -40,6 +47,7 @@ import appeng.api.storage.data.IItemList;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IInterfaceViewable;
+import appeng.core.localization.WailaText;
 import appeng.helpers.ICustomNameObject;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
@@ -54,12 +62,12 @@ import appeng.util.item.AEFluidStack;
 import reobf.proghatches.eucrafting.IInputMightBeEmptyPattern;
 import reobf.proghatches.gt.metatileentity.util.IDisallowOptimize;
 import gregtech.api.GregTechAPI;
-import gregtech.api.gui.modularui.GTUIInfos;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.modularui.IAddUIWidgets;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
+import gregtech.api.modularui2.GTGuis;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.GTUtility;
 import gtPlusPlus.xmod.gregtech.common.blocks.textures.TexturesGtBlock;
@@ -107,6 +115,9 @@ public class WaterProvider extends MTEHatch implements IAddUIWidgets, IPowerChan
         super(aName, aTier, 0, aDescription, aTextures);
 
     }
+
+    /** What one craft gives. */
+    private static final FluidStack OUTPUT = new FluidStack(FluidRegistry.WATER, 1000);
 
     // item returned in ae tick will not be recognized, delay to the next
     // onPostTick() call
@@ -337,7 +348,7 @@ public class WaterProvider extends MTEHatch implements IAddUIWidgets, IPowerChan
 
         doSnapshot();
         {
-            craftingTracker.addCraftingOption(this, new WaterPatternDetail(new FluidStack(FluidRegistry.WATER, 1000)));
+            craftingTracker.addCraftingOption(this, new WaterPatternDetail(OUTPUT));
 
         }
 
@@ -421,8 +432,44 @@ public class WaterProvider extends MTEHatch implements IAddUIWidgets, IPowerChan
 
     @Override
     public boolean onRightclick(IGregTechTileEntity aBaseMetaTileEntity, EntityPlayer aPlayer) {
-        GTUIInfos.openGTTileEntityUI(aBaseMetaTileEntity, aPlayer);
+        openGui(aPlayer);
         return true;
+    }
+
+    @Override
+    protected boolean useMui2() {
+        return true;
+    }
+
+    /** There is nothing to set: what a craft gives, and whether the network can use it. */
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        BooleanSyncValue active = new BooleanSyncValue(() -> !syncManager.isClient() && isActive());
+        BooleanSyncValue powered = new BooleanSyncValue(() -> !syncManager.isClient() && isPowered());
+        syncManager.syncValue("active", active);
+        syncManager.syncValue("powered", powered);
+        FluidStack water = OUTPUT.copy();
+        return GTGuis.mteTemplatePanelBuilder(this, data, syncManager, uiSettings)
+            .build()
+            .child(
+                new FluidDisplayWidget().value(water)
+                    .displayAmount(false)
+                    .fluidTooltip((tooltip, fluid) -> tooltip.addFromFluid(fluid))
+                    .pos(7, 7))
+            .child(
+                IKey.lang("proghatch.waterprovider.output", String.format("%,d", water.amount))
+                    .asWidget()
+                    .pos(29, 7)
+                    .size(140, 18))
+            .child(IKey.lang(() -> {
+                WailaText state = active.getBoolValue() ? WailaText.DeviceOnline
+                    : powered.getBoolValue() ? WailaText.DeviceMissingChannel : WailaText.DeviceOffline;
+                return state.getUnlocalized();
+            })
+                .asWidget()
+                .color(() -> active.getBoolValue() ? 0x007F00 : 0xAA0000)
+                .pos(7, 31)
+                .size(162, 9));
     }
 
     @Override

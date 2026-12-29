@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import net.minecraft.inventory.Slot;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.common.util.FakePlayer;
 
@@ -22,6 +23,8 @@ import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.cleanroommc.modularui.value.sync.ValueSyncHandler;
 import com.cleanroommc.modularui.widget.WidgetTree;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.mojang.authlib.GameProfile;
 
@@ -32,6 +35,7 @@ import io.netty.buffer.Unpooled;
 final class ServerGui {
 
     final FakePlayer player;
+    final ModularContainer container;
     private final ModularSyncManager sync = new ModularSyncManager(false);
     private final PanelSyncManager main = new PanelSyncManager(sync, true);
     private final ModularPanel panel;
@@ -44,7 +48,8 @@ final class ServerGui {
         UISettings settings = new UISettings(RecipeViewerSettings.DUMMY);
         panel = ((IGuiHolder<PosGuiData>) machine).buildUI(data, main, settings);
         WidgetTree.collectSyncValues(main, panel);
-        new ModularContainer().construct(player, sync, settings, panel.getName(), data);
+        container = settings.hasCustomContainer() ? settings.createContainer() : new ModularContainer();
+        container.construct(player, sync, settings, panel.getName(), data);
     }
 
     /** Presses a named button; windows opened by it open on the server, as after the client's packet. */
@@ -72,6 +77,29 @@ final class ServerGui {
             return true;
         });
         return found;
+    }
+
+    /** The slot of a machine's inventory, in the order in which the GUI adds them. */
+    Slot slot(int n) {
+        return all(ItemSlot.class).get(n)
+            .getSlot();
+    }
+
+    /** The slot of the player's inventory, the first nine are the hotbar. */
+    Slot playerSlot(int index) {
+        for (Slot slot : container.inventorySlots) if (slot instanceof ModularSlot modular && ModularSlot.isPlayerSlot(modular)
+            && slot.getSlotIndex() == index) return slot;
+        throw new AssertionError("no slot " + index);
+    }
+
+    /** Clicks a slot like the player does, {@code mode} being vanilla's number of the kind of click. */
+    void click(Slot slot, int button, int mode) {
+        container.slotClick(slot.slotNumber, button, mode, player);
+        container.detectAndSendChanges();
+    }
+
+    SyncHandler<?> handler(String name) {
+        return main.findSyncHandlerNullable(name, 0);
     }
 
     ValueSyncHandler<?, ?> value(String name, int id) {

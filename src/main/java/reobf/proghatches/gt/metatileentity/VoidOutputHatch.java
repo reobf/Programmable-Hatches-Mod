@@ -21,6 +21,12 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.google.common.collect.ImmutableMap;
 import com.gtnewhorizons.modularui.api.screen.ModularWindow.Builder;
 import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
@@ -73,6 +79,20 @@ public class VoidOutputHatch extends MTEHatchOutput {
             }
 
         }
+    }
+
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        return VoidOutputGui.build(
+            this,
+            data,
+            syncManager,
+            uiSettings,
+            filter.length,
+            i -> new FluidDisplayWidget()
+                .value(new FluidSlotSyncHandler(new MappingFluidTank(fluid -> filter[i] = fluid, () -> filter[i])))
+                .displayAmount(false)
+                .fluidTooltip((tooltip, fluid) -> { if (fluid != null) tooltip.addFromFluid(fluid); }));
     }
 
     @Override

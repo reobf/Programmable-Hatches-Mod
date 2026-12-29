@@ -27,8 +27,18 @@ import net.minecraftforge.fluids.IFluidContainerItem;
 
 import org.spongepowered.asm.mixin.Unique;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
+import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.FluidSlot;
 import com.glodblock.github.client.textures.FCPartsTexture;
 import com.glodblock.github.common.item.ItemFluidPacket;
 import com.google.common.collect.ImmutableList;
@@ -86,7 +96,6 @@ import appeng.util.item.FluidList;
 import appeng.util.prioitylist.PrecisePriorityList;
 import gregtech.api.enums.Dyes;
 import gregtech.api.GregTechAPI;
-import gregtech.api.gui.modularui.GTUIInfos;
 import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -805,13 +814,78 @@ public class SuperTankME extends MTEHatch implements ICellContainer, IGridProxya
         if (ProghatchesUtil.handleUse(aPlayer, (MetaTileEntity) aBaseMetaTileEntity.getMetaTileEntity())) {
             return true;
         }
-        GTUIInfos.openGTTileEntityUI(aBaseMetaTileEntity, aPlayer);
+        openGui(aPlayer);
         return true;
     }
 
     // @Override
     public boolean useModularUI() {
         return true;
+    }
+
+    @Override
+    protected boolean useMui2() {
+        return true;
+    }
+
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        FluidSlotSyncHandler storage = new FluidSlotSyncHandler(content)
+            .changeListener(() -> { if (!syncManager.isClient()) post(); });
+        FluidSlotSyncHandler filter = new FluidSlotSyncHandler(
+            new MappingFluidTank(this::setFilter, () -> cachedFilter)).phantom(true)
+                .controlsAmount(false);
+        return new SuperStorageMEGui(this, data, syncManager, uiSettings)
+            .storage(
+                new FluidSlot().syncHandler(storage),
+                0,
+                "programmable_hatches.gt.metank.tooltip",
+                this::refund,
+                "proghatch.superstorage.refund.fluid")
+            .numbers(new IntSyncValue(() -> capOverride, v -> {
+                capOverride = Math.max(0, v);
+                content.setCapacity(cap());
+            }), "programmable_hatches.gt.capOverride", new IntSyncValue(() -> piority, this::setPriority))
+            .switches(
+                new BooleanSyncValue(() -> sticky, this::setSticky),
+                new BooleanSyncValue(() -> autoUnlock, this::setAutoUnlock),
+                new FilterSlot().syncHandler(filter),
+                new BooleanSyncValue(() -> voidOverflow, v -> voidOverflow = v),
+                new BooleanSyncValue(() -> voidFull, v -> voidFull = v));
+    }
+
+    private void setSticky(boolean value) {
+        sticky = value;
+        resort();
+    }
+
+    /** Unlocking an empty tank and restricting it to a fluid exclude each other. */
+    private void setAutoUnlock(boolean value) {
+        autoUnlock = value;
+        if (value && getBaseMetaTileEntity().isServerSide()) updateFilter((FluidStack) null);
+    }
+
+    private void setFilter(FluidStack fluid) {
+        cachedFilter = fluid;
+        if (getBaseMetaTileEntity().isClientSide()) return;
+        if (fluid != null) autoUnlock = false;
+        updateFilter(fluid);
+    }
+
+    /** AE reads priority and stickiness only when it lists the storages of the network. */
+    private void resort() {
+        if (getBaseMetaTileEntity().isServerSide()) cellUpdate();
+    }
+
+    private static final class FilterSlot extends FluidSlot {
+
+        @Override
+        protected void addToolTip(RichTooltip tooltip) {
+            FluidStack fluid = getFluidStack();
+            if (fluid == null) tooltip.addLine(IKey.lang("programmable_hatches.gt.phantom.filter"));
+            else tooltip.addFromFluid(fluid)
+                .addLine(IKey.lang("modularui2.fluid.phantom.clear"));
+        }
     }
 
     @Override
@@ -1235,7 +1309,7 @@ public class SuperTankME extends MTEHatch implements ICellContainer, IGridProxya
     @Override
     public void setPriority(int newValue) {
         this.piority = newValue;
-
+        resort();
     }
     /*
      * @MENetworkEventSubscribe

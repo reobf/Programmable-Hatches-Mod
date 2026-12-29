@@ -25,6 +25,13 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.opengl.GL11;
 
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.IItemHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.primitives.SignedBytes;
 import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
@@ -87,6 +94,18 @@ public class VoidOutputBus extends MTEHatchOutputBus {
         }
 
     };
+
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        IItemHandler marks = new com.cleanroommc.modularui.utils.item.ItemStackHandler(filter);
+        return VoidOutputGui.build(
+            this,
+            data,
+            syncManager,
+            uiSettings,
+            filter.length,
+            i -> new ItemSlot().slot(new ModularSlot(marks, i).accessibility(false, false)));
+    }
 
     @Override
     public void addUIWidgets(Builder builder, UIBuildContext buildContext) {

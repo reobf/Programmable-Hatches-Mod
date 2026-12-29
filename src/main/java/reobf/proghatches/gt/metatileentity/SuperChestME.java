@@ -25,8 +25,21 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.spongepowered.asm.mixin.Unique;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.inventory.ClickType;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularContainer;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
+import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.item.IItemHandlerModifiable;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.cleanroommc.modularui.widgets.slot.PhantomItemSlot;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.gtnewhorizons.modularui.api.ModularUITextures;
@@ -80,7 +93,6 @@ import appeng.util.item.ItemList;
 import appeng.util.prioitylist.PrecisePriorityList;
 import gregtech.api.enums.Dyes;
 import gregtech.api.GregTechAPI;
-import gregtech.api.gui.modularui.GTUIInfos;
 import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -384,7 +396,7 @@ public class SuperChestME extends MTEHatch
     ItemStack[] cachedFilter = new ItemStack[1];
 
     public void updateFilter(ItemStack fs) {
-        cachedFilter[0] = fs;
+        cachedFilter[0] = GTUtility.copyAmount(1, fs);
         ItemList fl = new ItemList();
         fl.add(AEItemStack.create(fs));
         updateFilter.accept(fl);
@@ -794,13 +806,119 @@ public class SuperChestME extends MTEHatch
             return true;
         }
 
-        GTUIInfos.openGTTileEntityUI(aBaseMetaTileEntity, aPlayer);
+        openGui(aPlayer);
         return true;
     }
 
     // @Override
     public boolean useModularUI() {
         return true;
+    }
+
+    @Override
+    protected boolean useMui2() {
+        return true;
+    }
+
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        uiSettings.customContainer(StorageContainer::new);
+        ItemStackHandler filter = new ItemStackHandler(cachedFilter) {
+
+            @Override
+            public int getSlotLimit(int slot) {
+                return 1;
+            }
+        };
+        return new SuperStorageMEGui(this, data, syncManager, uiSettings)
+            .storage(
+                new StorageSlotWidget().slot(new StorageSlot()),
+                1,
+                "programmable_hatches.gt.mechest.tooltip",
+                this::refund,
+                "proghatch.superstorage.refund.item")
+            .numbers(
+                new IntSyncValue(() -> capOverride, v -> capOverride = v < 64 ? 0 : v),
+                "programmable_hatches.gt.capOverride.64",
+                new IntSyncValue(() -> piority, this::setPriority))
+            .switches(
+                new BooleanSyncValue(() -> sticky, this::setSticky),
+                new BooleanSyncValue(() -> autoUnlock, this::setAutoUnlock),
+                new PhantomItemSlot()
+                    .slot(new ModularSlot(filter, 0).changeListener((stack, onlyAmount, client, init) -> {
+                        if (!client && !init) setFilter(stack);
+                    }))
+                    .tooltip(t -> t.addLine(IKey.lang("programmable_hatches.gt.phantom.filter"))),
+                new BooleanSyncValue(() -> voidOverflow, v -> voidOverflow = v),
+                new BooleanSyncValue(() -> voidFull, v -> voidFull = v));
+    }
+
+    private void setSticky(boolean value) {
+        sticky = value;
+        resort();
+    }
+
+    /** Unlocking an empty chest and restricting it to an item exclude each other. */
+    private void setAutoUnlock(boolean value) {
+        autoUnlock = value;
+        if (value && getBaseMetaTileEntity().isServerSide()) updateFilter((ItemStack) null);
+    }
+
+    private void setFilter(ItemStack stack) {
+        if (stack != null) autoUnlock = false;
+        updateFilter(stack);
+    }
+
+    /** AE reads priority and stickiness only when it lists the storages of the network. */
+    private void resort() {
+        if (getBaseMetaTileEntity().isServerSide()) cellUpdate();
+    }
+
+    /** The stored stack: clicks move ordinary stacks in and out of it, however much it holds. */
+    private final class StorageSlot extends ModularSlot {
+
+        StorageSlot() {
+            super(inventoryHandler, 0);
+            slotGroup(SuperStorageMEGui.SLOTS);
+            changeListener((stack, onlyAmount, client, init) -> { if (!client) post(); });
+        }
+
+        @Override
+        public int getItemStackLimit(ItemStack stack) {
+            return cap();
+        }
+
+        @Override
+        public boolean isItemValid(ItemStack stack) {
+            // anything else would be swapped with the storage, and what does not fit would overflow the amount
+            ItemStack stored = getStack();
+            return stack != null
+                && (stored == null || Platform.isSameItemPrecise(stored, stack) && stack.stackSize <= cap() - stored.stackSize);
+        }
+    }
+
+    private final class StorageSlotWidget extends ItemSlot {
+
+        @Override
+        public void buildTooltip(ItemStack stack, RichTooltip tooltip) {
+            super.buildTooltip(stack, tooltip);
+            if (stack != null) tooltip.addLine(
+                IKey.lang(
+                    "proghatch.superstorage.stored",
+                    String.format("%,d", stack.stackSize),
+                    String.format("%,d", cap())));
+        }
+    }
+
+    private static final class StorageContainer extends ModularContainer {
+
+        @Override
+        public ItemStack slotClick(int slotId, int button, int mode, EntityPlayer player) {
+            // a number key would put the whole storage into the hotbar as a single stack
+            if (ClickType.fromNumber(mode) == ClickType.SWAP && slotId >= 0 && getSlot(slotId) instanceof StorageSlot)
+                return null;
+            return super.slotClick(slotId, button, mode, player);
+        }
     }
 
     @Override
@@ -1191,7 +1309,7 @@ public class SuperChestME extends MTEHatch
     @Override
     public void setPriority(int newValue) {
         this.piority = newValue;
-
+        resort();
     }
 
     /*

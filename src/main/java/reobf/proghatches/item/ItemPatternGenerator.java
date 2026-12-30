@@ -13,6 +13,7 @@ import com.cleanroommc.modularui.api.IGuiHolder;
 import com.cleanroommc.modularui.factory.GuiData;
 import com.cleanroommc.modularui.factory.ItemGuiFactory;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 
@@ -64,6 +65,12 @@ public class ItemPatternGenerator extends Item implements IGuiHolder<GuiData> {
         }
         PatternGeneratorFillQueue.start(serverPlayer, stack, settings, world.provider.dimensionId, x, y, z);
         return true;
+    }
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public ModularScreen createScreen(GuiData data, ModularPanel mainPanel) {
+        return new ModularScreen(MyMod.MODID, mainPanel);
     }
 
     @Override

@@ -25,6 +25,7 @@ import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.GuiTextures;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.ModularScreen;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -71,6 +72,8 @@ import appeng.tile.TileEvent;
 import appeng.tile.events.TileEventType;
 import appeng.tile.grid.AENetworkTile;
 import appeng.util.Platform;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTRecipe;
 import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch;
@@ -78,6 +81,7 @@ import reobf.proghatches.gt.metatileentity.BufferedDualInputHatch.DualInvBuffer;
 import reobf.proghatches.gt.metatileentity.chance.ChanceData;
 import reobf.proghatches.gt.metatileentity.chance.ChanceView;
 import reobf.proghatches.gt.metatileentity.chance.ChanceViewNbt;
+import reobf.proghatches.main.MyMod;
 
 /**
  * Keeps the outputs chance patterns roll beyond what is expected, taking them in as they reach the network, and
@@ -760,6 +764,12 @@ public class TileChanceController extends AENetworkTile
     }
 
     private static final int W = 248, H = 214;
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public ModularScreen createScreen(PosGuiData data, ModularPanel mainPanel) {
+        return new ModularScreen(MyMod.MODID, mainPanel);
+    }
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {

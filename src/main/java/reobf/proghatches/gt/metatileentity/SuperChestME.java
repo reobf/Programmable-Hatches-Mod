@@ -457,7 +457,7 @@ public class SuperChestME extends MTEHatch
                 }
                 ItemStack in = input.getItemStack();
                 ItemStack thiz = mInventory[0];
-                if (thiz != null && !Platform.isSameItem(in, thiz)) return input;
+                if (thiz != null && !Platform.isSameItemPrecise(in, thiz)) return input;
                 if (thiz == null) {
                     thiz = in.copy();
                     thiz.stackSize = 0;
@@ -502,7 +502,7 @@ public class SuperChestME extends MTEHatch
 
                 ItemStack in = input.getItemStack();
                 ItemStack thiz = mInventory[0];
-                if (thiz != null && !Platform.isSameItem(in, thiz)) return null;
+                if (thiz != null && !Platform.isSameItemPrecise(in, thiz)) return null;
                 if (thiz == null) {
                     return null;
                 } // thiz=in.copy(); }
@@ -571,7 +571,7 @@ public class SuperChestME extends MTEHatch
             return true;
         }
 
-        return Platform.isSameItem(mInventory[0], aStack);
+        return Platform.isSameItemPrecise(mInventory[0], aStack);
     }
 
     @Override
@@ -585,7 +585,7 @@ public class SuperChestME extends MTEHatch
     public boolean allowPutStack(IGregTechTileEntity aBaseMetaTileEntity, int aIndex, ForgeDirection side,
         ItemStack aStack) {
 
-        if (mInventory[0] != null && aStack != null && (!Platform.isSameItem(mInventory[0], aStack))) {
+        if (mInventory[0] != null && aStack != null && (!Platform.isSameItemPrecise(mInventory[0], aStack))) {
             return false;
         }
         return aIndex != 0;
@@ -695,12 +695,14 @@ public class SuperChestME extends MTEHatch
 
                 suppressSticky = true;
                 post();
+                resort();
 
             }
             if (suppressSticky && ((mInventory[0] != null) || (!autoUnlock))) {
 
                 suppressSticky = false;
                 post();
+                resort();
 
             }
 

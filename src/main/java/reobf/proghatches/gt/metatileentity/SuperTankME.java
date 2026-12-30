@@ -705,12 +705,14 @@ public class SuperTankME extends MTEHatch implements ICellContainer, IGridProxya
 
             suppressSticky = true;
             post();
+            resort();
 
         }
         if (suppressSticky && ((content.getFluidAmount() > 0) || (!autoUnlock))) {
 
             suppressSticky = false;
             post();
+            resort();
 
         }
         super.onPostTick(aBaseMetaTileEntity, aTick);

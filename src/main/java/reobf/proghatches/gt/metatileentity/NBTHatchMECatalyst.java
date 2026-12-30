@@ -120,7 +120,7 @@ public class NBTHatchMECatalyst extends MTEHatchCatalysts implements ICellContai
                 }
                 ItemStack in = input.getItemStack();
                 ItemStack thiz = mInventory[getIndex()];
-                if (thiz != null && !Platform.isSameItem(in, thiz)) return input;
+                if (thiz != null && !Platform.isSameItemPrecise(in, thiz)) return input;
                 if (thiz == null) {
                     thiz = in.copy();
                     thiz.stackSize = 0;
@@ -160,7 +160,7 @@ public class NBTHatchMECatalyst extends MTEHatchCatalysts implements ICellContai
 
                 ItemStack in = input.getItemStack();
                 ItemStack thiz = mInventory[getIndex()];
-                if (thiz != null && !Platform.isSameItem(in, thiz)) return null;
+                if (thiz != null && !Platform.isSameItemPrecise(in, thiz)) return null;
                 if (thiz == null) {
                     return null;
                 } // thiz=in.copy(); }

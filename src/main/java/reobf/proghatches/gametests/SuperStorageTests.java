@@ -5,7 +5,9 @@ import static com.gtnewhorizons.horizonqa.api.TestPos.at;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
@@ -28,12 +30,16 @@ import appeng.api.AEApi;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.me.GridAccessException;
+import appeng.me.helpers.AENetworkProxy;
+import appeng.me.helpers.IGridProxyable;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import cpw.mods.fml.relauncher.Side;
+import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.nbthandlers.MTEHatchNbtConsumable;
 import reobf.proghatches.gt.metatileentity.SuperChestME;
 import reobf.proghatches.gt.metatileentity.SuperTankME;
 import reobf.proghatches.main.Config;
@@ -114,21 +120,146 @@ public class SuperStorageTests {
             .thenSucceed();
     }
 
+    /** Whatever the settings are, nothing is lost: what the others have no room for stays. */
     @GameTest(template = "sifter", timeoutTicks = 200)
     public static void refundFillsTheOtherStorages(GameTestHelper helper) {
+        int all = 1_000_000;
         Setup s = new Setup(helper, 1);
+        GameTestSequence sequence = s.start();
+        for (int settings = 0; settings < 8; settings++) {
+            boolean priority = (settings & 1) != 0, sticky = (settings & 2) != 0, filter = (settings & 4) != 0;
+            String with = "priority " + priority + ", sticky " + sticky + ", filter " + filter;
+            sequence = sequence.thenExecute("set " + with, () -> {
+                s.numbers("priority", priority ? 5 : 0);
+                s.toggles("sticky", sticky);
+                if (s.items.slot(3).getHasStack() != filter) s.filter(filter ? new ItemStack(Blocks.stone) : null, filter ? new ItemStack(Items.lava_bucket) : null);
+                s.fillWith(all);
+            })
+                .thenIdle(3)
+                .thenExecute("press the button with " + with, () -> {
+                    for (ServerGui gui : new ServerGui[] { s.items, s.fluids })
+                        gui.send(gui.handler("refund"), 1, leftClick()::writeToPacket);
+                    s.assertNetworkItems(all);
+                    s.assertNetworkFluid(all);
+                    helper.assertTrue(s.stored(s.items) < all && s.stored(s.fluids) < all, "The cells should take some with " + with);
+                });
+        }
+        sequence.thenSucceed();
+    }
+
+    /** Items that only differ in their NBT are different items, on the way in and on the way out. */
+    @GameTest(template = "sifter", timeoutTicks = 200)
+    public static void itemsOfDifferentNbtStayApart(GameTestHelper helper) {
+        Setup s = new Setup(helper, 1);
+        ItemStack a = new ItemStack(Items.diamond_sword).setStackDisplayName("A");
+        ItemStack b = new ItemStack(Items.diamond_sword).setStackDisplayName("B");
         s.start()
-            .thenExecute("fill them and press the button", () -> {
-                s.numbers("priority", 5);
-                s.store(1000);
-                s.assertStored(1000, "before the refund");
-                for (ServerGui gui : new ServerGui[] { s.items, s.fluids })
-                    gui.send(gui.handler("refund"), 1, leftClick()::writeToPacket);
-                s.assertStored(0, "after the refund");
-                s.assertNetworkItems(1000);
-                s.assertNetworkFluid(1000);
+            .thenExecute("store and take the other one", () -> {
+                s.number(s.items, "priority", 5);
+                s.chest.setInventorySlotContents(0, a.copy());
+                IMEMonitor<IAEItemStack> network = s.storage()
+                    .getItemInventory();
+                helper.assertNull(
+                    network.injectItems(AEItemStack.create(b), Actionable.MODULATE, new BaseActionSource()),
+                    "The network should take B");
+                helper.assertItemEqual(a, s.chest.getStackInSlot(0), "The chest should keep A and leave B to the cells");
+                IAEItemStack taken = network.extractItems(AEItemStack.create(b), Actionable.MODULATE, new BaseActionSource());
+                helper.assertItemEqual(b, taken == null ? null : taken.getItemStack(), "B should come back as B");
+                helper.assertNull(
+                    network.extractItems(AEItemStack.create(b), Actionable.MODULATE, new BaseActionSource()),
+                    "A should not be given as a second B");
+            })
+            .thenExecute("the input slots", () -> {
+                for (ItemStack stack : new ItemStack[] { a, b }) {
+                    helper.assertEquals(stack == a, s.chest.isItemValidForSlot(1, stack), stack.getDisplayName() + " by hand");
+                    helper.assertEquals(
+                        stack == a,
+                        s.chest.allowPutStack(s.chest.getBaseMetaTileEntity(), 1, ForgeDirection.UP, stack),
+                        stack.getDisplayName() + " by pipe");
+                }
             })
             .thenSucceed();
+    }
+
+    /** The slot the network sees in these two holds one item, whose wear is in its NBT. */
+    @GameTest(template = "sifter", timeoutTicks = 400)
+    public static void wornItemsAreNotGivenAsNew(GameTestHelper helper) {
+        GameTestSequence sequence = helper.startSequence();
+        for (int offset : new int[] { Registration.MECatalystOffset, Registration.MEFocusOffset }) {
+            MTEHatchNbtConsumable[] hatch = new MTEHatchNbtConsumable[1];
+            sequence = sequence.thenExecute("place " + offset, () -> hatch[0] = (MTEHatchNbtConsumable) ChancePatternTests
+                .place(helper, ChancePatternTests.HATCH, Config.metaTileEntityOffset + offset, ForgeDirection.WEST)
+                .getMetaTileEntity())
+                .thenWaitUntil("wait for the ME network", 100, () -> {
+                    AENetworkProxy proxy = ((IGridProxyable) hatch[0]).getProxy();
+                    helper.assertTrue(proxy.isActive(), "The hatch should be on the network");
+                })
+                // it hands its storage to AE one tick later
+                .thenIdle(2)
+                .thenExecute("ask for a new one", () -> {
+                    ItemStack worn = null;
+                    for (Object item : Item.itemRegistry) for (int damage = 0; worn == null && damage < 64; damage++) {
+                        ItemStack stack = new ItemStack((Item) item, 1, damage);
+                        if (hatch[0].isItemValidForInputSlot(stack)) worn = stack;
+                    }
+                    helper.assertNotNull(worn, "Some item should fit the hatch");
+                    IAEItemStack unused = AEItemStack.create(worn);
+                    worn.setTagCompound(new NBTTagCompound());
+                    worn.getTagCompound()
+                        .setInteger("wear", 1);
+                    int slot = hatch[0].getInputSlotCount();
+                    hatch[0].mInventory[slot] = worn.copy();
+                    IMEMonitor<IAEItemStack> network = storage((IGridProxyable) hatch[0]).getItemInventory();
+                    helper.assertNotNull(
+                        network.extractItems(AEItemStack.create(worn), Actionable.SIMULATE, new BaseActionSource()),
+                        "The network should see the worn item");
+                    helper.assertNull(
+                        network.extractItems(unused, Actionable.MODULATE, new BaseActionSource()),
+                        "The hatch should not give its worn item as a new one");
+                    IAEItemStack taken = network
+                        .extractItems(AEItemStack.create(worn), Actionable.MODULATE, new BaseActionSource());
+                    helper.assertItemEqual(worn, taken == null ? null : taken.getItemStack(), "It should give the worn item as it is");
+                    helper.assertNull(hatch[0].mInventory[slot], "The hatch should be empty then");
+                });
+        }
+        sequence.thenSucceed();
+    }
+
+    /** An empty storage that is unlocked takes its turn by priority like any other. */
+    @GameTest(template = "sifter", timeoutTicks = 200)
+    public static void unlockedStorageWaitsForItsTurn(GameTestHelper helper) {
+        Setup s = new Setup(helper, 1);
+        GameTestSequence sequence = s.start();
+        for (boolean tank : new boolean[] { false, true }) sequence = sequence
+            .thenExecute("a sticky " + (tank ? "tank" : "chest") + " of low priority", () -> {
+                ServerGui gui = tank ? s.fluids : s.items;
+                s.number(gui, "priority", -5);
+                s.toggle(gui, "sticky", true);
+                s.toggle(gui, "auto_unlock", true);
+                if (tank) s.tank.fill(new FluidStack(FluidRegistry.WATER, 10), true);
+                else s.chest.setInventorySlotContents(0, new ItemStack(Blocks.dirt, 10));
+            })
+            .thenIdle(3)
+            // AE sorts the storages when it first needs them, now with the sticky one in front
+            .thenExecute("use the network, then empty it", () -> {
+                s.store(1);
+                s.empty();
+            })
+            .thenIdle(3)
+            .thenExecute("something new arrives", () -> {
+                s.store(10);
+                s.helper.assertEquals(0, s.stored(tank ? s.fluids : s.items), "Taken before the cells of a higher priority");
+                if (tank) s.tank.fill(new FluidStack(FluidRegistry.LAVA, 10), true);
+                else s.chest.setInventorySlotContents(0, new ItemStack(Blocks.stone, 10));
+            })
+            .thenIdle(3)
+            .thenExecute("it is not empty anymore", () -> {
+                ServerGui gui = tank ? s.fluids : s.items;
+                s.assertTakes(gui, 10, "something in it again");
+                // another change of its state would sort the storages for the tank
+                s.toggle(gui, "auto_unlock", false);
+            });
+        sequence.thenSucceed();
     }
 
     /** The slot of the storage works with ordinary stacks, the amount behind it does not fit into any other slot. */
@@ -198,6 +329,15 @@ public class SuperStorageTests {
                 s.assertNetworkFluid(0);
             })
             .thenSucceed();
+    }
+
+    private static IStorageGrid storage(IGridProxyable machine) {
+        try {
+            return machine.getProxy()
+                .getStorage();
+        } catch (GridAccessException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static void assertAmount(GameTestHelper helper, int amount, ItemStack stack, String message) {
@@ -315,6 +455,24 @@ public class SuperStorageTests {
                 "The network should take the lava");
         }
 
+        /** The only stone and lava of the network, all of it in the chest and the tank. */
+        void fillWith(int amount) {
+            storage().getItemInventory()
+                .extractItems(
+                    AEItemStack.create(new ItemStack(Blocks.stone))
+                        .setStackSize(Integer.MAX_VALUE),
+                    Actionable.MODULATE,
+                    new BaseActionSource());
+            storage().getFluidInventory()
+                .extractItems(
+                    AEFluidStack.create(new FluidStack(FluidRegistry.LAVA, 1))
+                        .setStackSize(Integer.MAX_VALUE),
+                    Actionable.MODULATE,
+                    new BaseActionSource());
+            chest.setInventorySlotContents(0, ChancePatternTests.sized(new ItemStack(Blocks.stone), amount));
+            tank.fill(new FluidStack(FluidRegistry.LAVA, amount), true);
+        }
+
         void empty() {
             chest.setInventorySlotContents(0, null);
             tank.drain(ForgeDirection.UNKNOWN, Integer.MAX_VALUE, true);
@@ -343,27 +501,30 @@ public class SuperStorageTests {
             helper.assertEquals(amount, stored(items), "Stone in the chest " + when);
         }
 
-        void assertNetworkFluid(int amount) {
+        long networkFluid() {
             IAEFluidStack lava = storage().getFluidInventory()
                 .getStorageList()
                 .findPrecise(AEFluidStack.create(new FluidStack(FluidRegistry.LAVA, 1)));
-            helper.assertEquals((long) amount, lava == null ? 0 : lava.getStackSize(), "Lava in the network");
+            return lava == null ? 0 : lava.getStackSize();
         }
 
-        void assertNetworkItems(int amount) {
+        long networkItems() {
             IAEItemStack stone = storage().getItemInventory()
                 .getStorageList()
                 .findPrecise(AEItemStack.create(new ItemStack(Blocks.stone)));
-            helper.assertEquals((long) amount, stone == null ? 0 : stone.getStackSize(), "Stone in the network");
+            return stone == null ? 0 : stone.getStackSize();
         }
 
-        private IStorageGrid storage() {
-            try {
-                return chest.getProxy()
-                    .getStorage();
-            } catch (GridAccessException e) {
-                throw new AssertionError(e);
-            }
+        void assertNetworkFluid(int amount) {
+            helper.assertEquals((long) amount, networkFluid(), "Lava in the network");
+        }
+
+        void assertNetworkItems(int amount) {
+            helper.assertEquals((long) amount, networkItems(), "Stone in the network");
+        }
+
+        IStorageGrid storage() {
+            return SuperStorageTests.storage(chest);
         }
     }
 }

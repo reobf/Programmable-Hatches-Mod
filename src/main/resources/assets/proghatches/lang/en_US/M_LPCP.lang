@@ -5,7 +5,6 @@ addInfo(The controller block can directly connect ME network, uses one channel)-
 addInfo(The length is varible, change 'tier' in the NEI multiblock preview to change it.)->(Ljava/lang/String;)
 addInfo(Each Provider/Access Hatch requires 256EU/t)->(Ljava/lang/String;)
 addInfo(Max parallels depends on the amount and tier of Crafting Co-Processing Units.)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶2¶12¶3¶3¶false)->(IIIIIIZ)
 addController(Front center)->(Ljava/lang/String;)
 addOtherStructurePart(Clean Stainless Steel Machine Casing¶8 x h - 2 (minimum))->(Ljava/lang/String;Ljava/lang/String;)

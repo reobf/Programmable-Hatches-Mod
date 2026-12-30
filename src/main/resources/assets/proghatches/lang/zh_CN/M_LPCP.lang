@@ -5,7 +5,6 @@ addInfo(控制器可以直接连接ME网络,仅占一个频道)->(Ljava/lang/Str
 addInfo(长度取决于NEI中显示的等级)->(Ljava/lang/String;)
 addInfo(每个提供器/访问仓消耗256EU/t)->(Ljava/lang/String;)
 addInfo(并行上限取决于并行处理单元等级与数量)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶2¶12¶3¶3¶false)->(IIIIIIZ)
 addController(正面中央)->(Ljava/lang/String;)
 addOtherStructurePart(洁净不锈钢机器外壳¶8 x h - 2 (至少))->(Ljava/lang/String;Ljava/lang/String;)

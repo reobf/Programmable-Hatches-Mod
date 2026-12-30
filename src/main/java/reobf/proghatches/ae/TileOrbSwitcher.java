@@ -9,19 +9,16 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.google.common.base.Objects;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.drawable.IDrawable;
-import com.gtnewhorizons.modularui.api.math.Alignment;
-import com.gtnewhorizons.modularui.api.math.Color;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.CycleButtonWidget;
-import com.gtnewhorizons.modularui.common.widget.textfield.NumericWidget;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
@@ -37,14 +34,15 @@ import appeng.api.util.DimensionalCoord;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 import appeng.util.item.AEItemStack;
-import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.interfaces.IConfigurationCircuitSupport;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 import reobf.proghatches.util.ProghatchesUtil;
 
-public class TileOrbSwitcher extends TileEntity implements IActionHost, IGridProxyable, ITileWithModularUI {
+public class TileOrbSwitcher extends TileEntity implements IActionHost, IGridProxyable, IPHGuiHolder<PosGuiData> {
 
     AENetworkProxy stocking = new AENetworkProxy(this, "stocking", new ItemStack(Items.apple), false);
     AENetworkProxy orb = new AENetworkProxy(this, "orb", new ItemStack(Items.apple), false);
@@ -224,7 +222,7 @@ public class TileOrbSwitcher extends TileEntity implements IActionHost, IGridPro
         compound.setByte("facing", (byte) facing.ordinal());
         compound.setBoolean("nbt", nbt);
         compound.setBoolean("meta", meta);
-        compound.setByte("amount", (byte) amount);
+        compound.setInteger("amount", amount);
 
         super.writeToNBT(compound);
     }
@@ -239,8 +237,8 @@ public class TileOrbSwitcher extends TileEntity implements IActionHost, IGridPro
         facing = ForgeDirection.VALID_DIRECTIONS[compound.getByte("facing")];
         nbt = compound.getBoolean("nbt");
         meta = compound.getBoolean("meta");
-        amount = compound.getByte("amount");
-        if (amount < 0) amount = 1;
+        // a byte in older saves
+        amount = Math.max(1, compound.getInteger("amount"));
         super.readFromNBT(compound);
     }
 
@@ -388,89 +386,33 @@ public class TileOrbSwitcher extends TileEntity implements IActionHost, IGridPro
 
     }
 
-    protected int getGUIWidth() {
-        return 176;
-    }
-
-    protected int getGUIHeight() {
-        return 107 + 18 * 3 + 18;
-    }
-
-    protected boolean doesBindPlayerInventory() {
-        return true;
-    }
+    private static final String NBT = "proghatches.orb_switcher.nbt.mode.", META = "proghatches.orb_switcher.meta.mode.";
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-        ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        IntSyncValue amount = new IntSyncValue(() -> this.amount, v -> this.amount = v);
+        BooleanSyncValue nbt = new BooleanSyncValue(() -> this.nbt, v -> this.nbt = v);
+        BooleanSyncValue meta = new BooleanSyncValue(() -> this.meta, v -> this.meta = v);
+        syncManager.syncValue("amount", amount)
+            .syncValue("nbt", nbt)
+            .syncValue("meta", meta)
+            .addCloseListener(player -> markDirty());
 
-        if (doesBindPlayerInventory()) {
-            builder.bindPlayerInventory(buildContext.getPlayer());
-        }
-
-        builder.widget(
-            new NumericWidget().setSetter(val -> amount = (int) val)
-                .setGetter(() -> amount)
-                .setBounds(1, Integer.MAX_VALUE - 1)
-                .setScrollValues(1, 4, 64)
-                .setTextAlignment(Alignment.Center)
-                .setTextColor(Color.WHITE.normal)
-                .setSize(70, 18)
-                .setPos(43, 3)
-                .setBackground(GTUITextures.BACKGROUND_TEXT_FIELD)
-                .addTooltip(StatCollector.translateToLocal("proghatches.orb_switcher.amount")));
-        builder.widget(
-            new CycleButtonWidget().setToggle(() -> nbt, s -> nbt = s)
-                .setTextureGetter(s -> {
-                    if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                    return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                })
-                .addTooltip(0, StatCollector.translateToLocal("proghatches.orb_switcher.nbt.mode.0"))
-                .addTooltip(1, StatCollector.translateToLocal("proghatches.orb_switcher.nbt.mode.1"))
-                .setBackground(() -> {
-                    {
-                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                    }
-                })
-                .setSize(18, 18)
-                .setPos(3, 3));
-        builder.widget(
-            new CycleButtonWidget().setToggle(() -> meta, s -> meta = s)
-                .setTextureGetter(s -> {
-                    if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                    return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                })
-                .addTooltip(0, StatCollector.translateToLocal("proghatches.orb_switcher.meta.mode.0"))
-                .addTooltip(1, StatCollector.translateToLocal("proghatches.orb_switcher.meta.mode.1"))
-                .setBackground(() -> {
-                    {
-                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                    }
-                })
-                .setSize(18, 18)
-                .setPos(3, 3 + 20));
-        /*
-         * builder.widget(
-         * new CycleButtonWidget().setToggle(() -> circuit, s -> circuit = s)
-         * .setTextureGetter(s -> {
-         * if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-         * return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-         * })
-         * .addTooltip(0, StatCollector.translateToLocal("proghatches.orb_switcher.circuit.mode.0"))
-         * .addTooltip(1, StatCollector.translateToLocal("proghatches.orb_switcher.circuit.mode.1"))
-         * .setBackground(() -> {
-         * {
-         * return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-         * }
-         * })
-         * .setSize(18, 18)
-         * .setPos(3, 3+20));
-         */
-
-        return builder.build();
+        ModularPanel panel = PHGuis.panel("orb_switcher", IKey.lang("tile.proghatches.orb_switcher.name"), 78);
+        PHGuis.label(panel, 7, 18, IKey.lang("proghatches.orb_switcher.amount"));
+        panel.child(
+            PHGuis.number(amount, 1, Integer.MAX_VALUE - 1)
+                .pos(7, 38)
+                .size(100, 18));
+        panel.child(
+            PHGuis.check(nbt, NBT + 0, NBT + 1)
+                .pos(7, 58));
+        PHGuis.label(panel, 29, 58, IKey.lang(() -> NBT + (nbt.getBoolValue() ? 1 : 0)));
+        panel.child(
+            PHGuis.check(meta, META + 0, META + 1)
+                .pos(7, 78));
+        PHGuis.label(panel, 29, 78, IKey.lang(() -> META + (meta.getBoolValue() ? 1 : 0)));
+        return panel;
     }
 
 }

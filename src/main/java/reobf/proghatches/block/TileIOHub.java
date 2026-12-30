@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.function.BiFunction;
-import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import net.minecraft.entity.Entity;
@@ -39,18 +38,20 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 import net.minecraftforge.fluids.IFluidTank;
 
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.drawable.IDrawable;
-import com.gtnewhorizons.modularui.api.forge.IItemHandlerModifiable;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.FakeSyncWidget;
-import com.gtnewhorizons.modularui.common.widget.FluidSlotWidget;
-import com.gtnewhorizons.modularui.common.widget.Scrollable;
-import com.gtnewhorizons.modularui.common.widget.SlotGroup;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
-import com.gtnewhorizons.modularui.common.widget.TextWidget;
+import com.cleanroommc.modularui.api.drawable.IDrawable;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.StringSyncValue;
+import com.cleanroommc.modularui.widgets.slot.FluidSlot;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
@@ -70,8 +71,7 @@ import appeng.helpers.ICustomNameObject;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
-import gregtech.api.gui.modularui.GTUITextures;
-import gregtech.api.gui.modularui.GUITextureSet;
+import gregtech.api.modularui2.GTGuiTextures;
 import li.cil.oc.api.internal.Database;
 import li.cil.oc.api.internal.MultiTank;
 import li.cil.oc.api.machine.Arguments;
@@ -90,11 +90,12 @@ import li.cil.oc.integration.appeng.NetworkControl$class;
 import li.cil.oc.integration.appeng.internal.SubscriptionBase;
 import li.cil.oc.server.component.traits.*;
 import li.cil.oc.util.BlockPosition;
-import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
 import reobf.proghatches.main.MyMod;
 import reobf.proghatches.main.asm.repack.objectwebasm.ClassReader;
 import reobf.proghatches.main.asm.repack.objectwebasm.ClassWriter;
 import reobf.proghatches.main.asm.repack.objectwebasm.tree.ClassNode;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 import scala.Option;
 import scala.Some;
 import scala.Tuple2;
@@ -110,7 +111,7 @@ public class TileIOHub extends TileEntity implements li.cil.oc.api.network.Envir
      * FluidContainerTransfer, InventoryControl, TankControl,
      * ItemInventoryControl, InventoryWorldControlMk2, NetworkControl ,
      */
-    IInventory, IFluidHandler, IGridProxyable, ITileWithModularUI, ICustomNameObject, IActionHost {
+    IInventory, IFluidHandler, IGridProxyable, IPHGuiHolder<PosGuiData>, ICustomNameObject, IActionHost {
 
     public TileIOHub() {
     	//Machine kk;
@@ -1729,6 +1730,7 @@ public class TileIOHub extends TileEntity implements li.cil.oc.api.network.Envir
 
         slotselected = compound.getInteger("slotselected");
         tankselected = compound.getInteger("tankselected");
+        customName = compound.hasKey("customName") ? compound.getString("customName") : null;
         getProxy().readFromNBT(compound);
 
         NBTTagCompound nd = (NBTTagCompound) compound.getTag("mainNode");
@@ -1756,6 +1758,7 @@ public class TileIOHub extends TileEntity implements li.cil.oc.api.network.Envir
         }
         compound.setInteger("slotselected", slotselected);
         compound.setInteger("tankselected", tankselected);
+        if (customName != null) compound.setString("customName", customName);
 
         getProxy().writeToNBT(compound);
 
@@ -1778,171 +1781,34 @@ public class TileIOHub extends TileEntity implements li.cil.oc.api.network.Envir
     }
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        StringSyncValue name = new StringSyncValue(() -> customName == null ? "" : customName);
+        IntSyncValue slot = new IntSyncValue(() -> slotselected - offset), tank = new IntSyncValue(() -> tankselected - offset);
+        syncManager.syncValue("name", name)
+            .syncValue("slot", slot)
+            .syncValue("tank", tank)
+            .registerSlotGroup("items", 8)
+            .addCloseListener(player -> markDirty());
 
-        return new UIFactory(buildContext).createWindow();
+        ModularPanel panel = PHGuis.panel("io_hub", IKey.dynamicKey(() -> {
+            String custom = name.getStringValue();
+            return custom.isEmpty() ? IKey.lang("tile.proghatch.iohub.name") : IKey.str(custom);
+        }), 94);
+        ItemStackHandler items = new ItemStackHandler(inv);
+        for (int i = 0; i < inv.length; i++) panel.child(
+            new ItemSlot().slot(new ModularSlot(items, i).slotGroup("items"))
+                .overlay(selected(slot, i))
+                .pos(16 + i % 8 * 18, 18 + i / 8 * 18));
+        for (int i = 0; i < ft.length; i++) panel.child(
+            new FluidSlot().syncHandler(new FluidSlotSyncHandler(ft[i]))
+                .overlay(selected(tank, i))
+                .pos(16 + i * 18, 94));
+        return panel;
     }
 
-    protected class UIFactory {
-
-        private final UIBuildContext uiBuildContext;
-
-        public UIFactory(UIBuildContext buildContext) {
-            this.uiBuildContext = buildContext;
-        }
-
-        public ModularWindow createWindow() {
-            ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-            builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-            // builder.setGuiTint(getUIBuildContext().getGuiColorization());
-            if (doesBindPlayerInventory()) {
-                builder.bindPlayerInventory(getUIBuildContext().getPlayer());
-            }
-            // builder.bindPlayerInventory(builder.getPlayer(), 7,
-            // getGUITextureSet().getItemSlot());
-
-            addTitleToUI(builder);
-            addUIWidgets(builder);
-            /*
-             * if (getUIBuildContext().isAnotherWindow()) { builder.widget(
-             * ButtonWidget.closeWindowButton(true) .setPos(getGUIWidth() - 15,
-             * 3)); }
-             */
-
-            /*
-             * final CoverInfo coverInfo = uiBuildContext.getTile()
-             * .getCoverInfoAtSide(uiBuildContext.getCoverSide()); final
-             * CoverBehaviorBase<?> behavior = coverInfo.getCoverBehavior();
-             * if (coverInfo.getMinimumTickRate() > 0 &&
-             * behavior.allowsTickRateAddition()) { builder.widget( new
-             * GT_CoverTickRateButton(coverInfo, builder).setPos(getGUIWidth() -
-             * 24, getGUIHeight() - 24)); }
-             */
-            return builder.build();
-        }
-
-        /**
-         * Override this to add widgets for your UI.
-         */
-
-        // IItemHandlerModifiable fakeInv=new ItemHandlerModifiable();
-
-        protected void addUIWidgets(ModularWindow.Builder builder) {
-            final IItemHandlerModifiable inventoryHandler = new MappingItemHandler(inv, 0, 32);
-            Scrollable sc = new Scrollable().setVerticalScroll();
-            builder.widget(new FakeSyncWidget.IntegerSyncer(() -> slotselected, s -> slotselected = s));
-            builder.widget(new FakeSyncWidget.IntegerSyncer(() -> tankselected, s -> tankselected = s));
-            final IDrawable[] background = new IDrawable[] { GUITextureSet.DEFAULT.getItemSlot() };
-            final IDrawable[] special = new IDrawable[] { GUITextureSet.DEFAULT.getItemSlot(),
-                GTUITextures.OVERLAY_SLOT_ARROW_ME };
-            sc.widget(
-                SlotGroup.ofItemHandler(inventoryHandler, 4)
-
-                    .startFromSlot(0)
-                    .endAtSlot(31)
-                    .background(background)
-                    .widgetCreator((h) -> (SlotWidget) new SlotWidget(h) {
-
-                        public IDrawable[] getBackground() {
-                            // System.out.println(h.getSlotIndex()+"
-                            // "+(slotselected-1));
-                            if (h.getSlotIndex() == slotselected - offset) {
-                                return special;
-                            } ;
-                            return background;
-                        };
-                    })
-
-                    .build()
-
-            );
-            builder.widget(
-                sc.setPos(3 + 4, 3 + 8)
-                    .setSize(18 * 4, 18 * 4));
-            sc = new Scrollable().setVerticalScroll();
-
-            final IDrawable[] background0 = new IDrawable[] { GUITextureSet.DEFAULT.getFluidSlot() };
-            final IDrawable[] special0 = new IDrawable[] { GUITextureSet.DEFAULT.getFluidSlot(),
-                GTUITextures.OVERLAY_SLOT_ARROW_ME };
-
-            sc.widget(
-                SlotGroup.ofFluidTanks(Arrays.asList(ft), 1)
-
-                    .startFromSlot(0)
-                    .endAtSlot(7)
-                    .background(background0)
-                    .widgetCreator((h, s) -> (FluidSlotWidget) new FluidSlotWidget(s) {
-
-                        public IDrawable[] getBackground() {
-                            // System.out.println(h.getSlotIndex()+"
-                            // "+(slotselected-1));
-                            if (h == tankselected - offset) {
-                                return special0;
-                            } ;
-                            return background0;
-                        };
-                    })
-
-                    .build()
-
-            );
-
-            builder.widget(
-                sc.setPos(3 + 18 * 4 + 4, 3 + 8)
-                    .setSize(18, 18 * 4));
-            builder.widget(
-
-                TextWidget.dynamicString(() -> getInventoryName())
-                    .setSynced(true)
-                    .setMaxWidth(999)
-                    .setPos(3 + 4, 3)
-
-            );
-
-        }
-
-        public UIBuildContext getUIBuildContext() {
-            return uiBuildContext;
-        }
-
-        /*
-         * public boolean isCoverValid() { return !getUIBuildContext().getTile()
-         * .isDead() && getUIBuildContext().getTile()
-         * .getCoverBehaviorAtSideNew(getUIBuildContext().getCoverSide()) !=
-         * GregTechAPI.sNoBehavior; }
-         */
-
-        protected void addTitleToUI(ModularWindow.Builder builder) {
-            /*
-             * ItemStack coverItem =
-             * GTUtility.intToStack(getUIBuildContext().getCoverID()); if
-             * (coverItem != null) { builder.widget( new
-             * ItemDrawable(coverItem).asWidget() .setPos(5, 5) .setSize(16,
-             * 16)) .widget( new
-             * TextWidget(coverItem.getDisplayName()).setDefaultColor(
-             * COLOR_TITLE.get()) .setPos(25, 9)); }
-             */
-        }
-
-        protected int getGUIWidth() {
-            return 176;
-        }
-
-        protected int getGUIHeight() {
-            return 107 + 18 * 3 + 18;
-        }
-
-        protected boolean doesBindPlayerInventory() {
-            return true;
-        }
-
-        protected int getTextColorOrDefault(String textType, int defaultColor) {
-            return defaultColor;
-        }
-
-        protected final Supplier<Integer> COLOR_TITLE = () -> getTextColorOrDefault("title", 0x222222);
-        protected final Supplier<Integer> COLOR_TEXT_GRAY = () -> getTextColorOrDefault("text_gray", 0x555555);
-        protected final Supplier<Integer> COLOR_TEXT_WARN = () -> getTextColorOrDefault("text_warn", 0xff0000);
+    /** Marks the slot or the tank that programs work on. */
+    private static IDrawable selected(IntSyncValue selected, int i) {
+        return new DynamicDrawable(() -> selected.getIntValue() == i ? GTGuiTextures.SLOT_OUTLINE_GREEN : IDrawable.EMPTY);
     }
 
     @Override

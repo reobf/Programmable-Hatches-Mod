@@ -13,8 +13,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 
-import com.gtnewhorizons.modularui.api.UIInfos;
-import com.gtnewhorizons.modularui.common.internal.network.NetworkUtils;
+import com.cleanroommc.modularui.factory.GuiFactories;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -31,10 +30,8 @@ public class BlockCardReader extends BlockContainer {
     public boolean onBlockActivated(World worldIn, int x, int y, int z, EntityPlayer player, int side, float subX,
         float subY, float subZ) {
 
-        b: {
-            if (NetworkUtils.isClient()) break b;
-            UIInfos.TILE_MODULAR_UI.open(player, worldIn, x, y, z);
-        }
+        if (!worldIn.isRemote && worldIn.getTileEntity(x, y, z) instanceof TileCardReader) GuiFactories.tileEntity()
+            .open(player, x, y, z);
 
         return true;
     }

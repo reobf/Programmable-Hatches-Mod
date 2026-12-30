@@ -7,16 +7,22 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.IGuiHolder;
 import com.cleanroommc.modularui.api.RecipeViewerSettings;
 import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.factory.GuiData;
 import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.factory.SidedPosGuiData;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.MouseData;
 import com.cleanroommc.modularui.value.sync.ModularSyncManager;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
@@ -28,10 +34,12 @@ import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtnewhorizons.horizonqa.api.GameTestHelper;
 import com.mojang.authlib.GameProfile;
 
+import appeng.api.parts.IPartHost;
+import cpw.mods.fml.relauncher.Side;
 import gregtech.api.metatileentity.MetaTileEntity;
 import io.netty.buffer.Unpooled;
 
-/** A machine's MUI2 GUI as the server builds it, with the packets of a client that is not there. */
+/** A MUI2 GUI as the server builds it, with the packets of a client that is not there. */
 final class ServerGui {
 
     final FakePlayer player;
@@ -40,16 +48,48 @@ final class ServerGui {
     private final PanelSyncManager main = new PanelSyncManager(sync, true);
     private final ModularPanel panel;
 
-    @SuppressWarnings("unchecked")
     ServerGui(GameTestHelper helper, MetaTileEntity machine) {
-        player = new FakePlayer(helper.getWorld(), new GameProfile(UUID.randomUUID(), "GuiTest"));
-        var tile = machine.getBaseMetaTileEntity();
-        PosGuiData data = new PosGuiData(player, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+        this(machine, at(helper, (TileEntity) machine.getBaseMetaTileEntity()));
+    }
+
+    ServerGui(GameTestHelper helper, TileEntity block) {
+        this(block, at(helper, block));
+    }
+
+    /** The GUI of a part on the side of a cable. */
+    ServerGui(GameTestHelper helper, TileEntity cable, ForgeDirection side) {
+        this(
+            ((IPartHost) cable).getPart(side),
+            new SidedPosGuiData(player(helper), cable.xCoord, cable.yCoord, cable.zCoord, side));
+    }
+
+    /** The GUI of an item in the player's hand, which is the first slot of the hotbar. */
+    ServerGui(GameTestHelper helper, ItemStack item) {
+        this(item.getItem(), holding(helper, item));
+    }
+
+    @SuppressWarnings("unchecked")
+    private ServerGui(Object holder, GuiData data) {
+        player = (FakePlayer) data.getPlayer();
         UISettings settings = new UISettings(RecipeViewerSettings.DUMMY);
-        panel = ((IGuiHolder<PosGuiData>) machine).buildUI(data, main, settings);
+        panel = ((IGuiHolder<GuiData>) holder).buildUI(data, main, settings);
         WidgetTree.collectSyncValues(main, panel);
         container = settings.hasCustomContainer() ? settings.createContainer() : new ModularContainer();
         container.construct(player, sync, settings, panel.getName(), data);
+    }
+
+    private static FakePlayer player(GameTestHelper helper) {
+        return new FakePlayer(helper.getWorld(), new GameProfile(UUID.randomUUID(), "GuiTest"));
+    }
+
+    private static GuiData at(GameTestHelper helper, TileEntity tile) {
+        return new PosGuiData(player(helper), tile.xCoord, tile.yCoord, tile.zCoord);
+    }
+
+    private static GuiData holding(GameTestHelper helper, ItemStack item) {
+        FakePlayer player = player(helper);
+        player.inventory.setInventorySlotContents(player.inventory.currentItem, item);
+        return new GuiData(player);
     }
 
     /** Presses a named button; windows opened by it open on the server, as after the client's packet. */
@@ -62,6 +102,13 @@ final class ServerGui {
     /** Lets the GUI do what it does every tick while a player has it open. */
     void tick(int times) {
         for (int i = 0; i < times; i++) sync.onUpdate();
+    }
+
+    /** Closes the GUI for good. */
+    void close() {
+        sync.onOpen();
+        sync.onClose();
+        sync.dispose();
     }
 
     boolean isOpen(String window) {
@@ -104,6 +151,11 @@ final class ServerGui {
 
     ValueSyncHandler<?, ?> value(String name, int id) {
         return (ValueSyncHandler<?, ?>) main.findSyncHandlerNullable(name, id);
+    }
+
+    /** What a widget sends when it is clicked, {@code id} being the number of that packet. */
+    void send(SyncHandler<?> handler, int id, int mouseButton) {
+        send(handler, id, new MouseData(Side.SERVER, mouseButton, false, false, false)::writeToPacket);
     }
 
     void send(SyncHandler<?> handler, int id, Consumer<PacketBuffer> packet) {

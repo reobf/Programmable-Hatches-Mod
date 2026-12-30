@@ -15,8 +15,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.gtnewhorizons.modularui.api.UIInfos;
-import com.gtnewhorizons.modularui.common.internal.network.NetworkUtils;
+import com.cleanroommc.modularui.factory.GuiFactories;
 
 import appeng.api.util.IOrientable;
 import appeng.api.util.IOrientableBlock;
@@ -47,10 +46,9 @@ public class BlockRequestTunnel extends BlockContainer implements IOrientableBlo
          * TileRequestTunnel te=(TileRequestTunnel) worldIn.getTileEntity(x, y, z);
          * te.injectCraftedItems(null, AEItemStack.create(new ItemStack(Items.apple)), null);
          * }
-         */ b: {
-            if (NetworkUtils.isClient()) break b;
-            UIInfos.TILE_MODULAR_UI.open(player, worldIn, x, y, z);
-        }
+         */
+        if (!worldIn.isRemote && worldIn.getTileEntity(x, y, z) instanceof TileRequestTunnel) GuiFactories.tileEntity()
+            .open(player, x, y, z);
         return super.onBlockActivated(worldIn, x, y, z, player, side, subX, subY, subZ);
     }
 

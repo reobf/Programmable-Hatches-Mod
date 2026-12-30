@@ -8,8 +8,10 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
+import com.cleanroommc.modularui.factory.SidedPosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 
 import appeng.api.implementations.tiles.ITileStorageMonitorable;
 import appeng.api.networking.security.BaseActionSource;
@@ -25,12 +27,11 @@ import appeng.me.helpers.IGridProxyable;
 import appeng.parts.PartBasicState;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import reobf.proghatches.eucrafting.EUUtil;
-import reobf.proghatches.eucrafting.IGuiProvidingPart;
+import reobf.proghatches.util.IPHGuiHolder;
 
 public class PartStorageProxy extends PartBasicState implements
 
-    IGridProxyable, IActionHost, IStorageMonitorable, ITileStorageMonitorable, IGuiProvidingPart {
+    IGridProxyable, IActionHost, IStorageMonitorable, ITileStorageMonitorable, IPHGuiHolder<SidedPosGuiData> {
 
     TileStorageProxy internal;// =new TileStorageProxy();
 
@@ -60,9 +61,9 @@ public class PartStorageProxy extends PartBasicState implements
     }
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-
-        return internal.createWindow(buildContext);
+    public ModularPanel buildUI(SidedPosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        syncManager.addCloseListener(player -> getHost().markForSave());
+        return internal.buildPanel(syncManager);
     }
 
     @Override
@@ -162,7 +163,7 @@ public class PartStorageProxy extends PartBasicState implements
         if (player.isSneaking()) return false;
         TileEntity t = this.getTile();
 
-        EUUtil.open(player, player.getEntityWorld(), t.xCoord, t.yCoord, t.zCoord, getSide());
+        PartGuiFactoryPH.INSTANCE.open(player, t, getSide());
 
         return true;
     }

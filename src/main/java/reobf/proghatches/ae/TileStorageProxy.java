@@ -1,7 +1,5 @@
 package reobf.proghatches.ae;
 
-import static gregtech.api.metatileentity.BaseTileEntity.TOOLTIP_DELAY;
-
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -10,25 +8,28 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import javax.annotation.Nonnull;
-
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.math.Color;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.CycleButtonWidget;
-import com.gtnewhorizons.modularui.common.widget.FluidSlotWidget;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
-import com.gtnewhorizons.modularui.common.widget.textfield.TextFieldWidget;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.Color;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.StringSyncValue;
+import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widgets.slot.FluidSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.cleanroommc.modularui.widgets.slot.PhantomItemSlot;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 
 import appeng.api.config.AccessRestriction;
 import appeng.api.config.Actionable;
@@ -59,13 +60,15 @@ import appeng.me.storage.NullInventory;
 import appeng.util.item.AEFluidStackType;
 import appeng.util.item.AEItemStackType;
 import appeng.util.prioitylist.OreFilteredList;
-import gregtech.api.gui.modularui.GTUITextures;
+import gregtech.api.modularui2.GTGuiTextures;
+import reobf.proghatches.gt.metatileentity.util.ClearableMarkSlotSH;
 import reobf.proghatches.gt.metatileentity.util.MappingFluidTank;
-import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 
 public class TileStorageProxy extends TileEntity
-    implements IGridProxyable, IActionHost, IStorageMonitorable, ITileStorageMonitorable, ITileWithModularUI
+    implements IGridProxyable, IActionHost, IStorageMonitorable, ITileStorageMonitorable, IPHGuiHolder<PosGuiData>
 // ,IConfigurableObject
 {
 
@@ -146,62 +149,45 @@ public class TileStorageProxy extends TileEntity
     // 3 oredict
     // 2 passthrough
     String dict = "";
-    String lastdict = "";
-    Predicate<IAEItemStack> dictfilter;
     FluidStack[] fs = new FluidStack[36];
     public boolean noAdvConfig;
     public boolean isProxyExternal;
 
-    public Predicate<IAEItemStack> itemFilter() {
-        return
-
-        s -> fluid == false && s != null && checkItem(s);
+    /**
+     * What the marks and the mode let pass at this moment. The other network is told what a change of them brings and
+     * takes, which {@link #gridChanged()} finds by comparing the old filter with the new one.
+     */
+    private Predicate<IAEItemStack> itemFilter() {
+        if (fluid || fuzzmode == 0) return s -> false;
+        if (fuzzmode == 2) return s -> s != null;
+        if (fuzzmode == OREDICT) {
+            Predicate<IAEItemStack> ores = OreFilteredList.makeFilter(dict);
+            return s -> s != null && ores != null && ores.test(s);
+        }
+        boolean strict = fuzzmode == 1;
+        ItemStack[] marks = is.clone();
+        return s -> {
+            if (s == null) return false;
+            for (ItemStack mark : marks) if (mark != null && (strict ? s.isSameType(mark)
+                : s.getItem() == mark.getItem() && s.getItemDamage() == mark.getItemDamage())) return true;
+            return false;
+        };
     }
 
-    private boolean checkItem(@Nonnull IAEItemStack s) {
-        if (fuzzmode == 0) return false;
-        if (fuzzmode == 1) {
-            for (ItemStack stack : is) {
-                if (stack == null) continue;
-                if (s.isSameType(stack)) return true;
-            }
-        }
-        if (fuzzmode == 4) {
-            for (ItemStack stack : is) {
-                if (stack == null) continue;
-                if (s.getItem() == stack.getItem() && s.getItemDamage() == stack.getItemDamage()) return true;
-            }
-        }
-        if (fuzzmode == 3) {
-            if (dictfilter == null || lastdict.equals(dict) == false) {
-                dictfilter = OreFilteredList.makeFilter(dict);
-                if (dictfilter == null) dictfilter = __ -> false;
-                lastdict = dict;
-            }
-            return dictfilter.test(s);
-        }
-        if (fuzzmode == 2) return true;
-        return false;
-    }
-
-    public Predicate<IAEFluidStack> fluidFilter() {
-
-        return
-
-        s -> fluid && s != null && checkFluid(s);
-    }
-
-    private boolean checkFluid(IAEFluidStack s) {
-
-        for (FluidStack stack : fs) {
-            if (stack == null) continue;
-            if (s.getFluid() == stack.getFluid()) return true;
-        }
-        return false;
+    private Predicate<IAEFluidStack> fluidFilter() {
+        if (!fluid) return s -> false;
+        FluidStack[] marks = fs.clone();
+        return s -> {
+            if (s == null) return false;
+            for (FluidStack mark : marks) if (mark != null && s.getFluid() == mark.getFluid()) return true;
+            return false;
+        };
     }
 
     @Override
     public void gridChanged() {
+        Predicate<IAEItemStack> shownItems = itemFilter();
+        Predicate<IAEFluidStack> shownFluids = fluidFilter();
         try {
 
             IMEMonitor<IAEItemStack> items = this.gridProxy.getStorage()
@@ -252,7 +238,7 @@ public class TileStorageProxy extends TileEntity
 
                 @Override
                 public IAEItemStack extractItems(IAEItemStack request, Actionable mode, BaseActionSource src) {
-                    if (!itemFilter().test(request)) return null;
+                    if (!shownItems.test(request)) return null;
                     return items.extractItems(request, mode, src);
                 }
 
@@ -274,84 +260,12 @@ public class TileStorageProxy extends TileEntity
 
                 }
 
+                /** A network that another one asks returns a list of its own and leaves the given one empty. */
                 @SuppressWarnings({ "deprecation", "rawtypes", "unchecked" })
                 @Override
                 public IItemList<IAEItemStack> getAvailableItems(IItemList out) {
-
-                    items.getAvailableItems(new IItemList() {
-
-                        @Override
-                        public void add(IAEStack option) {
-                            if (!itemFilter().test((IAEItemStack) option)) return;
-                            out.add(option);
-                        }
-
-                        @Override
-                        public IAEItemStack findPrecise(IAEStack i) {
-
-                            return (IAEItemStack) out.findPrecise(i);
-                        }
-
-                        @Override
-                        public Collection<IAEItemStack> findFuzzy(IAEStack input, FuzzyMode fuzzy) {
-
-                            return out.findFuzzy(input, fuzzy);
-                        }
-
-                        @Override
-                        public boolean isEmpty() {
-
-                            return out.isEmpty();
-                        }
-
-                        @Override
-                        public void addStorage(IAEStack option) {
-                            if (!itemFilter().test((IAEItemStack) option)) return;
-                            out.addStorage(option);
-                        }
-
-                        @Override
-                        public void addCrafting(IAEStack option) {
-                            out.addCrafting(option);
-                        }
-
-                        @Override
-                        public void addRequestable(IAEStack option) {
-
-                            out.addRequestable(option);
-                        }
-
-                        @Override
-                        public IAEItemStack getFirstItem() {
-
-                            return (IAEItemStack) out.getFirstItem();
-                        }
-
-                        @Override
-                        public int size() {
-
-                            return out.size();
-                        }
-
-                        @Override
-                        public Iterator<IAEItemStack> iterator() {
-
-                            return out.iterator();
-                        }
-
-                        @Override
-                        public void resetStatus() {
-                            out.resetStatus();
-
-                        }
-
-						@Override
-						public IAEStackType getStackType() {
-							
-							return AEItemStackType.ITEM_STACK_TYPE;
-						}
-                    });
-
+                    for (IAEItemStack stack : items.getAvailableItems(AEItemStackType.ITEM_STACK_TYPE.createPrimitiveList()))
+                        if (shownItems.test(stack)) out.add(stack);
                     return out;
                 }
 
@@ -371,7 +285,7 @@ public class TileStorageProxy extends TileEntity
                         @Override
                         public IAEItemStack findPrecise(IAEStack i) {
                             IAEItemStack ret = (IAEItemStack) ls.findPrecise(i);
-                            if (!itemFilter().test(ret)) return null;
+                            if (!shownItems.test(ret)) return null;
                             return ret;
                         }
 
@@ -379,7 +293,7 @@ public class TileStorageProxy extends TileEntity
                         public Collection<IAEItemStack> findFuzzy(IAEStack input, FuzzyMode fuzzy) {
 
                             Collection<IAEItemStack> ret = ls.findFuzzy(input, fuzzy);
-                            ret.removeIf(itemFilter().negate());
+                            ret.removeIf(shownItems.negate());
                             return ret;
                         }
 
@@ -413,7 +327,7 @@ public class TileStorageProxy extends TileEntity
                             IAEItemStack ret;
                             for (; itr.hasNext();) {
                                 ret = itr.next();
-                                if (itemFilter().test(ret)) return ret;
+                                if (shownItems.test(ret)) return ret;
                             }
                             return null;
                         }
@@ -459,7 +373,7 @@ public class TileStorageProxy extends TileEntity
                                 public boolean find() {
                                     while (itr.hasNext()) {
                                         peek = itr.next();
-                                        if (itemFilter().test(peek)) {
+                                        if (shownItems.test(peek)) {
                                             return true;
                                         }
                                     }
@@ -536,7 +450,7 @@ public class TileStorageProxy extends TileEntity
 
                 @Override
                 public IAEFluidStack extractItems(IAEFluidStack request, Actionable mode, BaseActionSource src) {
-                    if (!fluidFilter().test(request)) return null;
+                    if (!shownFluids.test(request)) return null;
                     return fluids.extractItems(request, mode, src);
                 }
 
@@ -558,84 +472,12 @@ public class TileStorageProxy extends TileEntity
 
                 }
 
+                /** A network that another one asks returns a list of its own and leaves the given one empty. */
                 @SuppressWarnings({ "deprecation", "rawtypes", "unchecked" })
                 @Override
                 public IItemList<IAEFluidStack> getAvailableItems(IItemList out) {
-
-                    fluids.getAvailableItems(new IItemList() {
-
-                        @Override
-                        public void add(IAEStack option) {
-                            if (!fluidFilter().test((IAEFluidStack) option)) return;
-                            out.add(option);
-                        }
-
-                        @Override
-                        public IAEFluidStack findPrecise(IAEStack i) {
-
-                            return (IAEFluidStack) out.findPrecise(i);
-                        }
-
-                        @Override
-                        public Collection<IAEFluidStack> findFuzzy(IAEStack input, FuzzyMode fuzzy) {
-
-                            return out.findFuzzy(input, fuzzy);
-                        }
-
-                        @Override
-                        public boolean isEmpty() {
-
-                            return out.isEmpty();
-                        }
-
-                        @Override
-                        public void addStorage(IAEStack option) {
-                            if (!fluidFilter().test((IAEFluidStack) option)) return;
-                            out.addStorage(option);
-                        }
-
-                        @Override
-                        public void addCrafting(IAEStack option) {
-                            out.addCrafting(option);
-                        }
-
-                        @Override
-                        public void addRequestable(IAEStack option) {
-
-                            out.addRequestable(option);
-                        }
-
-                        @Override
-                        public IAEFluidStack getFirstItem() {
-
-                            return (IAEFluidStack) out.getFirstItem();
-                        }
-
-                        @Override
-                        public int size() {
-
-                            return out.size();
-                        }
-
-                        @Override
-                        public Iterator<IAEFluidStack> iterator() {
-
-                            return out.iterator();
-                        }
-
-                        @Override
-                        public void resetStatus() {
-                            out.resetStatus();
-
-                        }
-
-						@Override
-						public AEFluidStackType getStackType() {
-							
-							return AEFluidStackType.FLUID_STACK_TYPE;
-						}
-                    });
-
+                    for (IAEFluidStack stack : fluids.getAvailableItems(AEFluidStackType.FLUID_STACK_TYPE.createPrimitiveList()))
+                        if (shownFluids.test(stack)) out.add(stack);
                     return out;
                 }
 
@@ -654,7 +496,7 @@ public class TileStorageProxy extends TileEntity
                         @Override
                         public IAEFluidStack findPrecise(IAEStack i) {
                             IAEFluidStack ret = (IAEFluidStack) ls.findPrecise((IAEFluidStack) i);
-                            if (!fluidFilter().test(ret)) return null;
+                            if (!shownFluids.test(ret)) return null;
                             return ret;
                         }
 
@@ -662,7 +504,7 @@ public class TileStorageProxy extends TileEntity
                         public Collection<IAEFluidStack> findFuzzy(IAEStack input, FuzzyMode fuzzy) {
 
                             Collection<IAEFluidStack> ret = ls.findFuzzy(input, fuzzy);
-                            ret.removeIf(fluidFilter().negate());
+                            ret.removeIf(shownFluids.negate());
                             return ret;
                         }
 
@@ -696,7 +538,7 @@ public class TileStorageProxy extends TileEntity
                             IAEFluidStack ret;
                             for (; itr.hasNext();) {
                                 ret = itr.next();
-                                if (fluidFilter().test(ret)) return ret;
+                                if (shownFluids.test(ret)) return ret;
                             }
                             return null;
                         }
@@ -742,7 +584,7 @@ public class TileStorageProxy extends TileEntity
                                 public boolean find() {
                                     while (itr.hasNext()) {
                                         peek = itr.next();
-                                        if (fluidFilter().test(peek)) {
+                                        if (shownFluids.test(peek)) {
                                             return true;
                                         }
                                     }
@@ -888,83 +730,81 @@ public class TileStorageProxy extends TileEntity
         return this;
     }
 
-    protected int getGUIWidth() {
-        return 176;
-    }
-
-    protected int getGUIHeight() {
-        return 107 + 18 * 3 + 18;
-    }
+    /** The lang keys of the modes, by their number. */
+    private static final String[] MODES = { "proghatch.proxy.disable", "proghatch.proxy.Strict", "proghatch.proxy.passthrough",
+        "proghatch.proxy.oredict", "proghatch.proxy.ignoreNBT" };
+    private static final int OREDICT = 3;
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        syncManager.addCloseListener(player -> markDirty());
+        return buildPanel(syncManager);
+    }
 
-        ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-        builder.bindPlayerInventory(buildContext.getPlayer());
-        if (fluid) {
-            for (int ii = 0; ii < 36; ii++) {
-                final int i = ii;
-                builder.widget(FluidSlotWidget.phantom(new MappingFluidTank(s -> {
-                    fs[i] = s == null ? null : s.copy();
-                    gridChanged();
-                }, () -> fs[i]), false)
-                    .setPos(3 + (i % 9) * 18, 3 + (i / 9) * 18));
+    /** The GUI of the block and of the cable part. */
+    ModularPanel buildPanel(PanelSyncManager syncManager) {
+        Runnable changed = () -> { if (!syncManager.isClient()) gridChanged(); };
+        boolean modes = !fluid && !noAdvConfig;
+        ModularPanel panel = PHGuis.panel(
+            "storage_proxy",
+            IKey.lang("tile.proghatch.storageproxy." + (fluid ? 1 : noAdvConfig ? 2 : 0) + ".name"),
+            modes ? 94 : 72);
+        ItemStackHandler items = new ItemStackHandler(is) {
 
-                ;
+            @Override
+            public int getSlotLimit(int slot) {
+                return 1;
             }
+        };
+        for (int slot = 0; slot < 36; slot++) {
+            final int i = slot;
+            Widget<?> mark = fluid
+                ? new FluidSlot().syncHandler(new FluidSlotSyncHandler(new MappingFluidTank(f -> {
+                    fs[i] = f;
+                    changed.run();
+                }, () -> fs[i])).phantom(true)
+                    .controlsAmount(false))
+                : new PhantomItemSlot().syncHandler(
+                    new ClearableMarkSlotSH(
+                        new ModularSlot(items, i).changeListener((stack, onlyAmount, client, init) -> { if (!init) changed.run(); })));
+            panel.child(mark.pos(7 + i % 9 * 18, 18 + i / 9 * 18));
         }
-        if (!fluid) {
-            MappingItemHandler handler = new MappingItemHandler(is, 0, 36);
-            handler.update = () -> gridChanged();
-            for (int i = 0; i < 36; i++) builder.widget(
-                SlotWidget.phantom(handler, i)
-                    .setPos(3 + (i % 9) * 18, 3 + (i / 9) * 18));
+        if (!modes) return panel;
 
-            ;
-
-            if (!noAdvConfig) builder.widget(
-                new CycleButtonWidget().setLength(5)
-                    .setSetter(s -> {
-                        this.fuzzmode = s;
-                        gridChanged();
-                    })
-                    .setGetter(() -> this.fuzzmode)
-                    .setTextureGetter(s -> {
-                        if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                        return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                    })
-                    .addTooltip(0, StatCollector.translateToLocal("proghatch.proxy.disable"))
-                    .addTooltip(1, StatCollector.translateToLocal("proghatch.proxy.Strict"))
-                    .addTooltip(4, StatCollector.translateToLocal("proghatch.proxy.ignoreNBT"))
-                    .addTooltip(3, StatCollector.translateToLocal("proghatch.proxy.oredict"))
-                    .addTooltip(2, StatCollector.translateToLocal("proghatch.proxy.passthrough"))
-                    .setBackground(GTUITextures.BUTTON_STANDARD)
-                    .setTooltipShowUpDelay(TOOLTIP_DELAY)
-                    .setPos(3, 3 + 18 * 4)
-                    .setSize(18, 18));
-
-            if (!noAdvConfig) builder.widget(
-                new TextFieldWidget()
-
-                    .setGetter(() -> dict)
-                    .setSetter(s -> {
-                        dict = s;
-                        gridChanged();
-                    })
-                    .setSynced(true, true)
-
-                    .setFocusOnGuiOpen(true)
-                    .setTextColor(Color.WHITE.dark(1))
-
-                    .setBackground(GTUITextures.BACKGROUND_TEXT_FIELD.withOffset(-1, -1, 2, 2))
-                    .setPos(3 + 20, 3 + 18 * 4 + 1)
-                    .setSize(16 * 8, 16));
-
-        }
-
-        return builder.build();
+        IntSyncValue mode = new IntSyncValue(() -> fuzzmode, v -> {
+            fuzzmode = v;
+            changed.run();
+        });
+        StringSyncValue filter = new StringSyncValue(() -> dict, v -> {
+            dict = v;
+            changed.run();
+        });
+        syncManager.syncValue("mode", mode)
+            .syncValue("filter", filter.allowC2S());
+        panel.child(
+            PHGuis.choice(
+                mode,
+                i -> MODES[i],
+                GTGuiTextures.OVERLAY_BUTTON_CROSS,
+                GTGuiTextures.OVERLAY_BUTTON_CHECKMARK,
+                GTGuiTextures.OVERLAY_BUTTON_CHECKMARK,
+                GTGuiTextures.OVERLAY_BUTTON_CHECKMARK,
+                GTGuiTextures.OVERLAY_BUTTON_CHECKMARK)
+                .pos(7, 93));
+        panel.child(
+            IKey.lang(() -> MODES[mode.getIntValue()])
+                .asWidget()
+                .setEnabledIf(w -> mode.getIntValue() != OREDICT)
+                .pos(29, 93)
+                .size(140, 18));
+        panel.child(
+            new TextFieldWidget().value(filter)
+                .setTextColor(Color.WHITE.main)
+                .background(GTGuiTextures.BACKGROUND_TEXT_FIELD)
+                .setEnabledIf(w -> mode.getIntValue() == OREDICT)
+                .pos(29, 93)
+                .size(140, 18));
+        return panel;
     }
 
     // @Override

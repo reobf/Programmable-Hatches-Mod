@@ -12,11 +12,10 @@ import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidHandler;
 
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
+import com.cleanroommc.modularui.factory.SidedPosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.Upgrades;
@@ -41,12 +40,11 @@ import appeng.parts.PartBasicState;
 import appeng.util.Platform;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import reobf.proghatches.eucrafting.EUUtil;
-import reobf.proghatches.eucrafting.IGuiProvidingPart;
+import reobf.proghatches.util.IPHGuiHolder;
 
 public class PartStockingFluidExportBus extends PartBasicState implements
 
-    IGridProxyable, IActionHost, IGuiProvidingPart, IGridTickable {
+    IGridProxyable, IActionHost, IPHGuiHolder<SidedPosGuiData>, IGridTickable {
 
     ItemStack[] inv = new ItemStack[1];
 
@@ -69,40 +67,9 @@ public class PartStockingFluidExportBus extends PartBasicState implements
 
     }
 
-    protected int getGUIWidth() {
-        return 176;
-    }
-
-    protected int getGUIHeight() {
-        return 107 + 18 * 3 + 18;
-    }
-
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-        ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-        builder.bindPlayerInventory(buildContext.getPlayer());
-
-        builder.widget(new SlotWidget(new ItemStackHandler(inv) {
-
-            @Override
-            public int getSlotLimit(int slot) {
-
-                return 16;
-            }
-
-            @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
-                if (stack.getItem() instanceof IUpgradeModule) {
-                    return ((IUpgradeModule) stack.getItem()).getType(stack) == Upgrades.SPEED
-                        || ((IUpgradeModule) stack.getItem()).getType(stack) == Upgrades.SUPERSPEED;
-                }
-                return false;
-            }
-
-        }, 0).setPos(3, 3));
-
-        return builder.build();
+    public ModularPanel buildUI(SidedPosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        return PartStockingExportBus.buildPanel(this, inv, 1, syncManager);
     }
 
     @Override
@@ -333,7 +300,7 @@ public class PartStockingFluidExportBus extends PartBasicState implements
         if (player.isSneaking()) return false;
         TileEntity t = this.getTile();
 
-        EUUtil.open(player, player.getEntityWorld(), t.xCoord, t.yCoord, t.zCoord, getSide());
+        PartGuiFactoryPH.INSTANCE.open(player, t, getSide());
 
         return true;
     }

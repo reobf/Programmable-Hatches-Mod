@@ -9,17 +9,18 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.ResourceLocation;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.UITexture;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 
 import com.google.common.base.Joiner;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.drawable.AdaptableUITexture;
-import com.gtnewhorizons.modularui.api.drawable.IDrawable;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.SlotGroup;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
 
 import li.cil.oc.api.machine.Arguments;
 import li.cil.oc.api.machine.Callback;
@@ -27,13 +28,14 @@ import li.cil.oc.api.machine.Context;
 import li.cil.oc.api.network.Message;
 import li.cil.oc.api.network.Node;
 import li.cil.oc.api.network.Visibility;
-import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 import shedar.mods.ic2.nuclearcontrol.api.IPanelDataSource;
 import shedar.mods.ic2.nuclearcontrol.api.PanelString;
 import shedar.mods.ic2.nuclearcontrol.panel.CardWrapperImpl;
 
 public class TileCardReader extends TileEntity
-    implements ITileWithModularUI, IInventory, ISidedInventory, li.cil.oc.api.network.Environment {
+    implements IPHGuiHolder<PosGuiData>, IInventory, ISidedInventory, li.cil.oc.api.network.Environment {
 
     ItemStack[] inv = new ItemStack[27];
 
@@ -205,46 +207,29 @@ public class TileCardReader extends TileEntity
     }
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-        ModularWindow.Builder builder = ModularWindow.builder(176, 107 + 18 * 3 + 18);
-        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-        IDrawable slot = new AdaptableUITexture(
-            new ResourceLocation("nuclearcontrol", "textures/gui/GUIAdvancedInfoPanel.png"),
-            7 / 256.0f,
-            41 / 256.0f,
-            (7 + 18) / 256.0f,
-            (41 + 18) / 256.0f
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        syncManager.registerSlotGroup("cards", 9)
+            .addCloseListener(player -> markDirty());
+        // the slot of the panels that show these cards
+        UITexture slot = UITexture.builder()
+            .location("nuclearcontrol", "gui/GUIAdvancedInfoPanel")
+            .imageSize(256, 256)
+            .subAreaXYWH(7, 41, 18, 18)
+            .canApplyTheme()
+            .build();
+        ItemStackHandler cards = new ItemStackHandler(inv) {
 
-            ,
-            18,
-            18,
-            0,
-            0);
-        final IDrawable[] background = new IDrawable[] { slot/* GUITextureSet.DEFAULT.getItemSlot() */ };
-        builder.bindPlayerInventory(buildContext.getPlayer());
-
-        builder.widget(
-            SlotGroup.ofItemHandler(new MappingItemHandler(inv, 0, 27), 9)
-
-                .startFromSlot(0)
-                .endAtSlot(26)
-                .background(background)
-                .widgetCreator((h) -> (SlotWidget) new SlotWidget(h) {
-
-                    public IDrawable[] getBackground() {
-
-                        return background;
-                    };
-                }.setFilter(s -> s.getItem() instanceof IPanelDataSource))
-
-                .build()
-                .setPos(3 + 4, 3 + 4)
-                .setSize(18 * 9, 18 * 3)
-
-        );
-
-        return builder.build();
-
+            @Override
+            public boolean isItemValid(int index, ItemStack stack) {
+                return isItemValidForSlot(index, stack);
+            }
+        };
+        ModularPanel panel = PHGuis.panel("card_reader", IKey.lang("tile.proghatches.card_reader.name"), 54);
+        for (int i = 0; i < inv.length; i++) panel.child(
+            new ItemSlot().slot(new ModularSlot(cards, i).slotGroup("cards"))
+                .background(slot)
+                .pos(7 + i % 9 * 18, 18 + i / 9 * 18));
+        return panel;
     }
 
     boolean init;

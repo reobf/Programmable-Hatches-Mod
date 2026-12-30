@@ -1,33 +1,30 @@
 package reobf.proghatches.item;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.IIcon;
-import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
 
-import com.google.common.collect.ImmutableList;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
-import com.gtnewhorizons.modularui.api.screen.IItemWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.api.widget.Widget;
-import com.gtnewhorizons.modularui.common.internal.wrapper.BaseSlot;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.UITexture;
+import com.cleanroommc.modularui.factory.GuiData;
+import com.cleanroommc.modularui.factory.ItemGuiFactory;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 
 import baubles.api.BaubleType;
 import baubles.api.BaublesApi;
@@ -37,21 +34,18 @@ import baubles.common.network.PacketSyncBauble;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import gregtech.api.gui.modularui.GTUIInfos;
 import reobf.proghatches.lang.LangManager;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 import tconstruct.armor.player.TPlayerStats;
 
-public class ItemProgrammingToolkit extends Item implements IItemWithModularUI, IBauble,IDefaultRunnable
+public class ItemProgrammingToolkit extends Item implements IPHGuiHolder<GuiData>, IBauble,IDefaultRunnable
 // ,IAccessory
 
 // ,IBaubleExpanded
 {
 
-    /*
-     * @Override public ModularWindow createWindow(UIBuildContext buildContext,
-     * ItemStack heldStack) { // TODO Auto-generated method stub return null; }
-     */
     IIcon[] icons = new IIcon[16];
 
     @Override
@@ -191,206 +185,48 @@ public class ItemProgrammingToolkit extends Item implements IItemWithModularUI, 
 
             itemStackIn.setItemDamage((itemStackIn.getItemDamage() + 1) % maxModes);
 
-        } else {
+        } else if (player instanceof EntityPlayerMP) {
 
-            GTUIInfos.openPlayerHeldItemUI(player);
+            ItemGuiFactory.INSTANCE.open((EntityPlayerMP) player);
         }
 
         return super.onItemRightClick(itemStackIn, worldIn, player);
     }
 
+    /** Turns the item in the first slot into programming circuits, which the second slot gives without end. */
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext, ItemStack heldStack) {
-
-        return new UIFactory(buildContext).createWindow();
+    public ModularPanel buildUI(GuiData data, PanelSyncManager syncManager, UISettings settings) {
+        ItemStackHandler input = new ItemStackHandler(), output = new ItemStackHandler();
+        syncManager.onServerTick(() -> output.setStackInSlot(0, circuits(input.getStackInSlot(0))))
+            .addCloseListener(player -> {
+                ItemStack left = input.getStackInSlot(0);
+                if (!player.worldObj.isRemote && left != null && !player.inventory.addItemStackToInventory(left))
+                    player.dropPlayerItemWithRandomChoice(left, false);
+            });
+        ModularPanel panel = PHGuis.panel("prog_toolkit", IKey.lang("item.prog_toolkit.name"), 47);
+        panel.child(
+            new ItemSlot().slot(new ModularSlot(input, 0).singletonSlotGroup())
+                .pos(7, 18));
+        panel.child(
+            UITexture.fullImage("modularui2", "gui/icons/arrow_right")
+                .asWidget()
+                .pos(25, 18)
+                .size(18, 18));
+        panel.child(
+            new ItemSlot().slot(new ModularSlot(output, 0).accessibility(false, true))
+                .pos(43, 18));
+        panel.child(
+            IKey.lang("item.prog_toolkit.name.tooltip.emptyinput")
+                .asWidget()
+                .pos(7, 38)
+                .size(PHGuis.WIDTH, 27));
+        return panel;
     }
 
-    protected class UIFactory {
-
-        private final UIBuildContext uiBuildContext;
-
-        public UIFactory(UIBuildContext buildContext) {
-            this.uiBuildContext = buildContext;
-        }
-
-        public ModularWindow createWindow() {
-            ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-            builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-            // builder.setGuiTint(getUIBuildContext().getGuiColorization());
-            if (doesBindPlayerInventory()) {
-                builder.bindPlayerInventory(getUIBuildContext().getPlayer());
-            }
-            // builder.bindPlayerInventory(builder.getPlayer(), 7,
-            // getGUITextureSet().getItemSlot());
-
-            addTitleToUI(builder);
-            addUIWidgets(builder);
-            /*
-             * if (getUIBuildContext().isAnotherWindow()) { builder.widget(
-             * ButtonWidget.closeWindowButton(true) .setPos(getGUIWidth() - 15,
-             * 3)); }
-             */
-
-            /*
-             * final CoverInfo coverInfo = uiBuildContext.getTile()
-             * .getCoverInfoAtSide(uiBuildContext.getCoverSide()); final
-             * CoverBehaviorBase<?> behavior = coverInfo.getCoverBehavior();
-             * if (coverInfo.getMinimumTickRate() > 0 &&
-             * behavior.allowsTickRateAddition()) { builder.widget( new
-             * GT_CoverTickRateButton(coverInfo, builder).setPos(getGUIWidth() -
-             * 24, getGUIHeight() - 24)); }
-             */
-            return builder.build();
-        }
-
-        /**
-         * Override this to add widgets for your UI.
-         */
-
-        // IItemHandlerModifiable fakeInv=new ItemHandlerModifiable();
-        class TakeOnlyItemStackHandler extends ItemStackHandler {
-
-            @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
-
-                return false;// not allowed to put in
-            }
-        }
-
-        protected void addUIWidgets(ModularWindow.Builder builder) {
-            ItemStackHandler is0 = new ItemStackHandler();
-            builder.widget(new SlotWidget(new BaseSlot(is0, 0)) {
-
-                @Override
-                public void onDestroy() {
-                    // System.out.println(this.getMcSlot().getStack());
-                    EntityPlayer p = getContext().getPlayer();
-                    if (p.getEntityWorld().isRemote == false) if (this.getMcSlot()
-                        .getStack() != null)
-                        p.getEntityWorld()
-                            .spawnEntityInWorld(
-
-                                new EntityItem(
-                                    p.getEntityWorld(),
-                                    p.posX,
-                                    p.posY,
-                                    p.posZ,
-                                    this.getMcSlot()
-                                        .getStack()
-                                        .copy()));
-                }
-            }.addTooltip(LangManager.translateToLocal("item.prog_toolkit.name.tooltip.emptyinput"))
-                .setPos(3, 3));
-            ItemStackHandler is = new TakeOnlyItemStackHandler();
-            SlotWidget sw = new SlotWidget(new BaseSlot(is, 0)) {
-
-                @Override
-                public void detectAndSendChanges(boolean init) {
-
-                    this.getMcSlot()
-                        .putStack(
-                            ItemProgrammingCircuit.wrap(
-                                Optional.ofNullable(is0.getStackInSlot(0))
-                                    .map(s -> {
-                                        if (s.getItem() == MyMod.progcircuit) {
-                                            return ItemProgrammingCircuit.getCircuit(s)
-                                                .orElse(null);
-                                        }
-                                        return s;
-                                    })
-                                    .map(ItemStack::copy)
-                                    .orElse(null),
-                                64));
-
-                    super.detectAndSendChanges(init);
-                }
-
-            };
-            // sw.setTicker(s->{});
-            builder.widget(sw.setPos(3 + 18, 3));
-
-            is = new TakeOnlyItemStackHandler();
-            Widget sw2 = new SlotWidget(new BaseSlot(is, 0)) {
-
-                @Override
-                public void detectAndSendChanges(boolean init) {
-
-                    this.getMcSlot()
-                        .putStack(
-                            ItemProgrammingCircuit.wrap(
-                                Optional.ofNullable(is0.getStackInSlot(0))
-                                    .map(s -> {
-                                        if (s.getItem() == MyMod.progcircuit) {
-                                            return ItemProgrammingCircuit.getCircuit(s)
-                                                .orElse(null);
-                                        }
-                                        return s;
-                                    })
-                                    .map(ItemStack::copy)
-                                    .orElse(null),
-                                64,
-                                true));
-                    if (is0.getStackInSlot(0) == null) {
-                        this.getMcSlot()
-                            .putStack(null);
-
-                    }
-
-                    super.detectAndSendChanges(init);
-                }
-
-            }.addTooltips(
-                ImmutableList.of(
-                    StatCollector.translateToLocal("item.prog_toolkit.legacywarning.0"),
-                    StatCollector.translateToLocal("item.prog_toolkit.legacywarning.1"),
-                    StatCollector.translateToLocal("item.prog_toolkit.legacywarning.2"),
-                    StatCollector.translateToLocal("item.prog_toolkit.legacywarning.3")));;
-
-            // builder.widget(sw2.setPos(getGUIWidth()- 18-3, 3));remove
-        }
-
-        public UIBuildContext getUIBuildContext() {
-            return uiBuildContext;
-        }
-
-        /*
-         * public boolean isCoverValid() { return !getUIBuildContext().getTile()
-         * .isDead() && getUIBuildContext().getTile()
-         * .getCoverBehaviorAtSideNew(getUIBuildContext().getCoverSide()) !=
-         * GregTechAPI.sNoBehavior; }
-         */
-
-        protected void addTitleToUI(ModularWindow.Builder builder) {
-            /*
-             * ItemStack coverItem =
-             * GTUtility.intToStack(getUIBuildContext().getCoverID()); if
-             * (coverItem != null) { builder.widget( new
-             * ItemDrawable(coverItem).asWidget() .setPos(5, 5) .setSize(16,
-             * 16)) .widget( new
-             * TextWidget(coverItem.getDisplayName()).setDefaultColor(
-             * COLOR_TITLE.get()) .setPos(25, 9)); }
-             */
-        }
-
-        protected int getGUIWidth() {
-            return 176;
-        }
-
-        protected int getGUIHeight() {
-            return 107;
-        }
-
-        protected boolean doesBindPlayerInventory() {
-            return true;
-        }
-
-        protected int getTextColorOrDefault(String textType, int defaultColor) {
-            return defaultColor;
-        }
-
-        protected final Supplier<Integer> COLOR_TITLE = () -> getTextColorOrDefault("title", 0x222222);
-        protected final Supplier<Integer> COLOR_TEXT_GRAY = () -> getTextColorOrDefault("text_gray", 0x555555);
-        protected final Supplier<Integer> COLOR_TEXT_WARN = () -> getTextColorOrDefault("text_warn", 0xff0000);
+    private static ItemStack circuits(ItemStack item) {
+        if (item != null && item.getItem() == MyMod.progcircuit) item = ItemProgrammingCircuit.getCircuit(item)
+            .orElse(null);
+        return ItemProgrammingCircuit.wrap(item == null ? null : item.copy(), 64);
     }
 
     @Override

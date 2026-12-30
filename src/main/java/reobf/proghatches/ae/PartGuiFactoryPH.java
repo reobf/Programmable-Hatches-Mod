@@ -15,7 +15,7 @@ import com.cleanroommc.modularui.factory.SidedTileEntityGuiFactory;
 
 import appeng.api.parts.IPartHost;
 
-// MUI2 counterpart of EUUtil.PART_MODULAR_UI: opens the gui of any AE part that is an IGuiHolder
+/** Opens the GUI of any AE part that is an {@link IGuiHolder}. */
 public class PartGuiFactoryPH extends AbstractUIFactory<SidedPosGuiData> {
 
     public static final PartGuiFactoryPH INSTANCE = new PartGuiFactoryPH();

@@ -15,7 +15,7 @@ import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
-import com.gtnewhorizons.modularui.api.UIInfos;
+import com.cleanroommc.modularui.factory.GuiFactories;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.MachineSource;
@@ -125,8 +125,8 @@ public class BlockStorageProxy extends BlockContainer implements INameAndTooltip
 		}*/
     	
     	
-    	if(!worldIn.isRemote)
-        UIInfos.TILE_MODULAR_UI.open(player, worldIn, x, y, z);
+        if (!worldIn.isRemote && worldIn.getTileEntity(x, y, z) instanceof TileStorageProxy) GuiFactories.tileEntity()
+            .open(player, x, y, z);
 
         return true;
     }

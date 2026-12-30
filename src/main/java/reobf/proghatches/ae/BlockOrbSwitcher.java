@@ -16,8 +16,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.gtnewhorizons.modularui.api.UIInfos;
-import com.gtnewhorizons.modularui.common.internal.network.NetworkUtils;
+import com.cleanroommc.modularui.factory.GuiFactories;
 
 import gregtech.api.enums.SoundResource;
 import gregtech.api.util.GTUtility;
@@ -150,10 +149,8 @@ public class BlockOrbSwitcher extends BlockContainer implements INameAndTooltips
         TileEntity te = worldIn.getTileEntity(x, y, z);
         final ItemStack is = player.inventory.getCurrentItem();
 
-        b: {
-            if (NetworkUtils.isClient()) break b;
-            UIInfos.TILE_MODULAR_UI.open(player, worldIn, x, y, z);
-        }
+        if (!worldIn.isRemote && worldIn.getTileEntity(x, y, z) instanceof TileOrbSwitcher) GuiFactories.tileEntity()
+            .open(player, x, y, z);
 
         return true;
     }

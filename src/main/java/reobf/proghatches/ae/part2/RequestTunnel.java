@@ -10,12 +10,12 @@ import java.util.stream.IntStream;
 import java.util.function.Function;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
-import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
@@ -23,7 +23,18 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTank;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
+
+import com.cleanroommc.modularui.api.drawable.IDrawable;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.DrawableStack;
+import com.cleanroommc.modularui.drawable.ItemDrawable;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+
 import reobf.proghatches.gt.metatileentity.util.PushStaging;
+import reobf.proghatches.util.PHGuis;
 import appeng.api.storage.data.IAEStack;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,11 +42,6 @@ import java.util.Map;
 import com.glodblock.github.common.item.ItemFluidDrop;
 
 import com.google.common.collect.ImmutableSet;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.drawable.IDrawable;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.CycleButtonWidget;
 
 import appeng.api.config.Actionable;
 import appeng.api.implementations.tiles.ICraftingMachine;
@@ -57,7 +63,6 @@ import appeng.me.helpers.AENetworkProxy;
 import appeng.util.item.AEFluidStack;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
-import gregtech.api.gui.modularui.GTUITextures;
 
 
 public abstract class RequestTunnel implements ICraftingMachine, ICraftingRequester, ISidedInventory, IFluidHandler {
@@ -637,57 +642,25 @@ boolean returnAll=true;
 
     public abstract World getWorldObj();
 
-	public ModularWindow createWindow(UIBuildContext buildContext) {
-		 ModularWindow.Builder builder = ModularWindow.builder(176, 107 + 20);
-
-	        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-	        builder.bindPlayerInventory(buildContext.getPlayer());
-
-	        builder.widget(new CycleButtonWidget().setGetter(() -> mode)
-	                .setSetter(s -> mode = s)
-	                .setLength(3)
-	                .setTextureGetter(s -> {
-	                    if (s == 0) return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_ITEM;
-	                    if (s == 1) return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_FLUID;
-	                    return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_ALL;
-	                })
-	              .addTooltip(0, StatCollector.translateToLocal("proghatches.requesttunnel.both"))
-	                .addTooltip(1, StatCollector.translateToLocal("proghatches.requesttunnel.craft"))
-	                .addTooltip(2, StatCollector.translateToLocal("proghatches.requesttunnel.stock"))
-	               // .addTooltip(0, StatCollector.translateToLocal("proghatches.amountmaintainer.phantomclick.mode.0"))
-	                //.addTooltip(1, StatCollector.translateToLocal("proghatches.amountmaintainer.phantomclick.mode.1"))
-	                .setBackground(() -> {
-	                    {
-	                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-	                    }
-	                })
-
-	                .setSize(18, 18)
-	                .setPos(120 + 20, 3));
-
-	      /*  builder.widget(new CycleButtonWidget().setGetter(() -> returnAll?1:0)
-	                .setSetter(s -> returnAll = s==1)
-	                .setLength(2)
-	                .setTextureGetter(s -> {
-	                    if (s == 0) return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_ITEM;
-	                    if (s == 1) return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_FLUID;
-	                    return GTUITextures.OVERLAY_BUTTON_VOID_EXCESS_ALL;
-	                }) .addTooltip(0, StatCollector.translateToLocal("returnAll0"))
-	                .addTooltip(1, StatCollector.translateToLocal("returnAll1"))
-	               // .addTooltip(0, StatCollector.translateToLocal("proghatches.amountmaintainer.phantomclick.mode.0"))
-	               // .addTooltip(1, StatCollector.translateToLocal("proghatches.amountmaintainer.phantomclick.mode.1"))
-	                .setBackground(() -> {
-	                    {
-	                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-	                    }
-	                })
-
-	                .setSize(18, 18)
-	                .setPos(  20, 3)); */
-
-
-
-		return builder.build();
-	}
+    /** The GUI of the block and of the cable part. */
+    public ModularPanel buildPanel(PanelSyncManager syncManager) {
+        IntSyncValue source = new IntSyncValue(() -> mode, v -> mode = v);
+        syncManager.syncValue("source", source);
+        IDrawable stock = new ItemDrawable(new ItemStack(Blocks.chest)), craft = new ItemDrawable(new ItemStack(Blocks.crafting_table));
+        IDrawable both = new DrawableStack(
+            stock.asIcon()
+                .size(11, 11)
+                .alignment(Alignment.TopLeft),
+            craft.asIcon()
+                .size(11, 11)
+                .alignment(Alignment.BottomRight));
+        String[] names = { "proghatches.requesttunnel.both", "proghatches.requesttunnel.craft", "proghatches.requesttunnel.stock" };
+        ModularPanel panel = PHGuis.panel("request_tunnel", IKey.lang("tile.proghatches.request_tunnel.name"), 18);
+        panel.child(
+            PHGuis.choice(source, i -> names[i], both, craft, stock)
+                .pos(7, 18));
+        PHGuis.label(panel, 29, 18, IKey.lang(() -> names[source.getIntValue()]));
+        return panel;
+    }
 
 }

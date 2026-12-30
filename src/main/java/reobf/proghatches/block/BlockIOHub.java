@@ -10,8 +10,7 @@ import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 import net.minecraftforge.event.ForgeEventFactory;
 
-import com.gtnewhorizons.modularui.api.UIInfos;
-import com.gtnewhorizons.modularui.common.internal.network.NetworkUtils;
+import com.cleanroommc.modularui.factory.GuiFactories;
 
 import appeng.core.AppEng;
 import appeng.core.sync.GuiBridge;
@@ -107,10 +106,8 @@ public class BlockIOHub extends BlockContainer {
                 te.zCoord);
             return true;
         }
-        b: {
-            if (NetworkUtils.isClient()) break b;
-            UIInfos.TILE_MODULAR_UI.open(player, worldIn, x, y, z);
-        }
+        if (!worldIn.isRemote && worldIn.getTileEntity(x, y, z) instanceof TileIOHub) GuiFactories.tileEntity()
+            .open(player, x, y, z);
 
         return true;
     }

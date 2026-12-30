@@ -10,12 +10,16 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.SidedPosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+
 import com.glodblock.github.common.item.ItemFluidDrop;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.Upgrades;
@@ -41,12 +45,12 @@ import appeng.util.InventoryAdaptor;
 import appeng.util.Platform;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import reobf.proghatches.eucrafting.EUUtil;
-import reobf.proghatches.eucrafting.IGuiProvidingPart;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 
 public class PartStockingExportBus extends PartBasicState implements
 
-    IGridProxyable, IActionHost, IGuiProvidingPart, IGridTickable {
+    IGridProxyable, IActionHost, IPHGuiHolder<SidedPosGuiData>, IGridTickable {
 
     ItemStack[] inv = new ItemStack[1];
 
@@ -72,40 +76,37 @@ public class PartStockingExportBus extends PartBasicState implements
 
     }
 
-    protected int getGUIWidth() {
-        return 176;
-    }
-
-    protected int getGUIHeight() {
-        return 107 + 18 * 3 + 18;
-    }
-
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-        ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-        builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-        builder.bindPlayerInventory(buildContext.getPlayer());
+    public ModularPanel buildUI(SidedPosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        return buildPanel(this, inv, 0, syncManager);
+    }
 
-        builder.widget(new SlotWidget(new ItemStackHandler(inv) {
+    /** The GUI of the bus for items and of the one for fluids: the slot for speed cards. */
+    static ModularPanel buildPanel(PartBasicState bus, ItemStack[] inv, int kind, PanelSyncManager syncManager) {
+        syncManager.addCloseListener(
+            player -> bus.getHost()
+                .markForSave());
+        ModularPanel panel = PHGuis.panel("stocking_export", IKey.lang("item.proghatches.stockingexport." + kind + ".name"), 36);
+        panel.child(
+            new ItemSlot().slot(new ModularSlot(new ItemStackHandler(inv) {
 
-            @Override
-            public int getSlotLimit(int slot) {
-
-                return 16;
-            }
-
-            @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
-                if (stack.getItem() instanceof IUpgradeModule) {
-                    return ((IUpgradeModule) stack.getItem()).getType(stack) == Upgrades.SPEED
-                        || ((IUpgradeModule) stack.getItem()).getType(stack) == Upgrades.SUPERSPEED;
+                @Override
+                public int getSlotLimit(int slot) {
+                    return 16;
                 }
-                return false;
-            }
-
-        }, 0).setPos(3, 3));
-
-        return builder.build();
+            }, 0).filter(stack -> {
+                if (!(stack.getItem() instanceof IUpgradeModule card)) return false;
+                Upgrades type = card.getType(stack);
+                return type == Upgrades.SPEED || type == Upgrades.SUPERSPEED;
+            })
+                .singletonSlotGroup())
+                .pos(7, 27));
+        panel.child(
+            IKey.lang("item.stockingexport.name.tooltip.1." + kind)
+                .asWidget()
+                .pos(29, 18)
+                .size(140, 36));
+        return panel;
     }
 
     @Override
@@ -348,7 +349,7 @@ public class PartStockingExportBus extends PartBasicState implements
         if (player.isSneaking()) return false;
         TileEntity t = this.getTile();
 
-        EUUtil.open(player, player.getEntityWorld(), t.xCoord, t.yCoord, t.zCoord, getSide());
+        PartGuiFactoryPH.INSTANCE.open(player, t, getSide());
 
         return true;
     }

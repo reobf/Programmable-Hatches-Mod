@@ -1,12 +1,12 @@
 package reobf.proghatches.ae;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
@@ -17,33 +17,36 @@ import net.minecraftforge.client.IItemRenderer.ItemRendererHelper;
 import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.factory.GuiData;
+import com.cleanroommc.modularui.factory.ItemGuiFactory;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.MouseData;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.LongSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.PhantomItemSlotSH;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.cleanroommc.modularui.widgets.slot.PhantomItemSlot;
+
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.glodblock.github.common.item.ItemFluidDrop;
 import com.glodblock.github.common.item.ItemFluidPacket;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.forge.IItemHandlerModifiable;
-import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
-import com.gtnewhorizons.modularui.api.math.Alignment;
-import com.gtnewhorizons.modularui.api.math.Color;
-import com.gtnewhorizons.modularui.api.screen.IItemWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
-import com.gtnewhorizons.modularui.common.widget.textfield.TextFieldWidget;
 
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.items.misc.ItemEncodedPattern;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
-import gregtech.api.gui.modularui.GTUIInfos;
-import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.util.GTUtility;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 
 
-public class ItemEmitterPattern extends ItemEncodedPattern implements ICraftingPatternItem, IItemWithModularUI {
+public class ItemEmitterPattern extends ItemEncodedPattern implements ICraftingPatternItem, IPHGuiHolder<GuiData> {
 
     public ItemEmitterPattern() {
         super();
@@ -103,7 +106,7 @@ public class ItemEmitterPattern extends ItemEncodedPattern implements ICraftingP
             return itemStackIn;
         }
 
-        GTUIInfos.openPlayerHeldItemUI(player);
+        if (player instanceof EntityPlayerMP) ItemGuiFactory.INSTANCE.open((EntityPlayerMP) player);
         return itemStackIn;
     }
 
@@ -124,231 +127,77 @@ public class ItemEmitterPattern extends ItemEncodedPattern implements ICraftingP
             if (isx != null) return new EmitterPattern(
                 is,
                 AEItemStack.create(isx)
-                    .setStackSize(tag.getLong("num")));
+                    .setStackSize(amount(tag)));
         }
 
         return null;
     }
 
-    @Override
-    public ModularWindow createWindow(UIBuildContext buildContext, ItemStack heldStack) {
-
-        return new UIFactory(buildContext).createWindow();
+    /** At least one, also in a pattern that has nothing but its output marked. */
+    private static long amount(NBTTagCompound tag) {
+        return Math.max(1, tag.getLong("num"));
     }
 
-    protected class UIFactory {
-
-        private final UIBuildContext uiBuildContext;
-
-        private ItemStack getCurrentItem() {
-            return uiBuildContext.getPlayer().inventory.getCurrentItem();
-        }
-
-        public UIFactory(UIBuildContext buildContext) {
-            this.uiBuildContext = buildContext;
-        }
-
-        public ModularWindow createWindow() {
-            ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-            builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-            // builder.setGuiTint(getUIBuildContext().getGuiColorization());
-            if (doesBindPlayerInventory()) {
-                builder.bindPlayerInventory(getUIBuildContext().getPlayer());
-            }
-            // builder.bindPlayerInventory(builder.getPlayer(), 7,
-            // getGUITextureSet().getItemSlot());
-
-            addTitleToUI(builder);
-            addUIWidgets(builder);
-            /*
-             * if (getUIBuildContext().isAnotherWindow()) { builder.widget(
-             * ButtonWidget.closeWindowButton(true) .setPos(getGUIWidth() - 15,
-             * 3)); }
-             */
-
-            /*
-             * final CoverInfo coverInfo = uiBuildContext.getTile()
-             * .getCoverInfoAtSide(uiBuildContext.getCoverSide()); final
-             * CoverBehaviorBase<?> behavior = coverInfo.getCoverBehavior();
-             * if (coverInfo.getMinimumTickRate() > 0 &&
-             * behavior.allowsTickRateAddition()) { builder.widget( new
-             * GT_CoverTickRateButton(coverInfo, builder).setPos(getGUIWidth() -
-             * 24, getGUIHeight() - 24)); }
-             */
-            return builder.build();
-        }
-
-        /**
-         * Override this to add widgets for your UI.
-         */
-
-        // IItemHandlerModifiable fakeInv=new ItemHandlerModifiable();
-        class TakeOnlyItemStackHandler extends ItemStackHandler {
+    /** Marks what the crafting CPU waits for and how much of it, both are kept in the pattern in the player's hand. */
+    @Override
+    public ModularPanel buildUI(GuiData data, PanelSyncManager syncManager, UISettings settings) {
+        settings.canInteractWith(player -> isPattern(player.getHeldItem()));
+        LongSyncValue amount = new LongSyncValue(() -> amount(tag(data, false)), v -> tag(data, true).setLong("num", v));
+        syncManager.syncValue("amount", amount);
+        ItemStackHandler output = new ItemStackHandler() {
 
             @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
-
-                return false;// not allowed to put in
+            public ItemStack getStackInSlot(int slot) {
+                return ItemStack.loadItemStackFromNBT(tag(data, false).getCompoundTag("out"));
             }
-        }
 
-        protected void addUIWidgets(ModularWindow.Builder builder) {
+            @Override
+            public void setStackInSlot(int slot, ItemStack stack) {
+                if (stack == null) tag(data, false).removeTag("out");
+                else tag(data, true).setTag("out", stack.writeToNBT(new NBTTagCompound()));
+            }
+        };
+        ModularPanel panel = PHGuis.panel("emitter_pattern", IKey.lang("item.proghatches.emitterpattern.name"), 18);
+        panel.child(new PhantomItemSlot().syncHandler(new PhantomItemSlotSH(new ModularSlot(output, 0)) {
 
-            builder.widget(new TextFieldWidget().setGetter(() -> {
-                if (getCurrentItem().getTagCompound() != null) {
-                    return getCurrentItem().getTagCompound()
-                        .getLong("num") + "";
-                }
+            @Override
+            protected void phantomClick(MouseData mouseData, ItemStack cursorStack) {
+                getSlot().putStack(GTUtility.copyAmount(1, asFluidDrop(cursorStack)));
+            }
 
-                return "1";
-            })
-                .setSetter(val -> {
-                    if (getCurrentItem().getTagCompound() == null) {
-                        getCurrentItem().setTagCompound(new NBTTagCompound());
-                    } ;
+            @Override
+            protected void phantomScroll(MouseData mouseData) {}
+        })
+            .pos(7, 18));
+        panel.child(
+            PHGuis.number(amount, 1, Long.MAX_VALUE)
+                .pos(29, 18)
+                .size(100, 18));
+        return panel;
+    }
 
-                    getCurrentItem().getTagCompound()
-                        .setLong("num", Long.valueOf(val));
+    private boolean isPattern(ItemStack stack) {
+        return stack != null && stack.getItem() == this;
+    }
 
-                })
-                .setNumbersLong(s -> {
-                    if (s < 0) return 1l;
-                    return s;
-                })
-                // .setBounds(1, 3)
-                .setTextColor(Color.WHITE.normal)
-                .setTextAlignment(Alignment.Center)
-                .setBackground(GTUITextures.BACKGROUND_TEXT_FIELD)
-                .setSize(18 * 4, 18)
-                .setPos(50, 3));
-            builder.widget(SlotWidget.phantom(new IItemHandlerModifiable() {
+    /**
+     * What the pattern in the hand is set to; nothing is kept when the player holds something else by now.
+     *
+     * @param write gives a new pattern a tag; without one it stacks with other new ones
+     */
+    private NBTTagCompound tag(GuiData data, boolean write) {
+        ItemStack pattern = data.getMainHandItem();
+        if (!isPattern(pattern) || !write && !pattern.hasTagCompound()) return new NBTTagCompound();
+        if (!pattern.hasTagCompound()) pattern.setTagCompound(new NBTTagCompound());
+        return pattern.getTagCompound();
+    }
 
-                @Override
-                public ItemStack insertItem(int var1, ItemStack var2, boolean var3) {
-                    if (var2 != null && var2.getItem() instanceof ItemFluidPacket) {
-                        FluidStack x = ItemFluidPacket.getFluidStack(var2);
-                        if (x != null) var2 = ItemFluidDrop.newStack(x);
-                    }
-                    if (GTUtility.getFluidFromDisplayStack(var2) != null) {
-                        FluidStack x = GTUtility.getFluidFromDisplayStack(var2);
-                        x.amount = 1;
-                        var2 = ItemFluidDrop.newStack(x);
-                    }
-
-                    if (getCurrentItem().getTagCompound() == null) {
-                        getCurrentItem().setTagCompound(new NBTTagCompound());
-                    } ;
-                    getCurrentItem().getTagCompound()
-                        .setTag("out", one(var2.copy()).writeToNBT(new NBTTagCompound()));
-
-                    return null;
-                }
-
-                @Override
-                public ItemStack getStackInSlot(int var1) {
-                    if (getCurrentItem().getTagCompound() != null) {
-
-                        return ItemStack.loadItemStackFromNBT(
-                            getCurrentItem().getTagCompound()
-                                .getCompoundTag("out"));
-                    }
-                    return null;
-                }
-
-                @Override
-                public int getSlots() {
-
-                    return 1;
-                }
-
-                @Override
-                public int getSlotLimit(int var1) {
-
-                    return Integer.MAX_VALUE;
-                }
-
-                @Override
-                public ItemStack extractItem(int var1, int var2, boolean var3) {
-                    if (getCurrentItem().getTagCompound() == null) {
-                        getCurrentItem().setTagCompound(new NBTTagCompound());
-
-                    }
-                    return null;
-                }
-
-                @Override
-                public void setStackInSlot(int var1, ItemStack var2) {
-                    if (var2 != null && var2.getItem() instanceof ItemFluidPacket) {
-                        FluidStack x = ItemFluidPacket.getFluidStack(var2);
-                        if (x != null) var2 = ItemFluidDrop.newStack(x);
-                    }
-                    if (GTUtility.getFluidFromDisplayStack(var2) != null) {
-                        FluidStack x = GTUtility.getFluidFromDisplayStack(var2);
-                        x.amount = 1;
-                        var2 = ItemFluidDrop.newStack(x);
-                    }
-
-                    if (getCurrentItem().getTagCompound() == null) {
-                        getCurrentItem().setTagCompound(new NBTTagCompound());
-                    } ;
-
-                    if (var2 == null) getCurrentItem().getTagCompound()
-                        .removeTag("out");
-                    else getCurrentItem().getTagCompound()
-                        .setTag("out", one(var2.copy()).writeToNBT(new NBTTagCompound()));
-
-                }
-            }, 0)
-                .setPos(3, 3));
-        }
-
-        public ItemStack one(ItemStack is) {
-            is.stackSize = 1;
-            return is;
-        }
-
-        public UIBuildContext getUIBuildContext() {
-            return uiBuildContext;
-        }
-
-        /*
-         * public boolean isCoverValid() { return !getUIBuildContext().getTile()
-         * .isDead() && getUIBuildContext().getTile()
-         * .getCoverBehaviorAtSideNew(getUIBuildContext().getCoverSide()) !=
-         * GregTechAPI.sNoBehavior; }
-         */
-
-        protected void addTitleToUI(ModularWindow.Builder builder) {
-            /*
-             * ItemStack coverItem =
-             * GTUtility.intToStack(getUIBuildContext().getCoverID()); if
-             * (coverItem != null) { builder.widget( new
-             * ItemDrawable(coverItem).asWidget() .setPos(5, 5) .setSize(16,
-             * 16)) .widget( new
-             * TextWidget(coverItem.getDisplayName()).setDefaultColor(
-             * COLOR_TITLE.get()) .setPos(25, 9)); }
-             */
-        }
-
-        protected int getGUIWidth() {
-            return 176;
-        }
-
-        protected int getGUIHeight() {
-            return 107;
-        }
-
-        protected boolean doesBindPlayerInventory() {
-            return true;
-        }
-
-        protected int getTextColorOrDefault(String textType, int defaultColor) {
-            return defaultColor;
-        }
-
-        protected final Supplier<Integer> COLOR_TITLE = () -> getTextColorOrDefault("title", 0x222222);
-        protected final Supplier<Integer> COLOR_TEXT_GRAY = () -> getTextColorOrDefault("text_gray", 0x555555);
-        protected final Supplier<Integer> COLOR_TEXT_WARN = () -> getTextColorOrDefault("text_warn", 0xff0000);
+    /** Patterns ask for a fluid by its drop. */
+    private static ItemStack asFluidDrop(ItemStack stack) {
+        if (stack == null) return null;
+        FluidStack fluid = stack.getItem() instanceof ItemFluidPacket ? ItemFluidPacket.getFluidStack(stack)
+            : GTUtility.getFluidFromDisplayStack(stack);
+        return fluid == null ? stack : ItemFluidDrop.newStack(GTUtility.copyAmount(1, fluid));
     }
 
     @Override

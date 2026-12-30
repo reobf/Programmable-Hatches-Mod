@@ -148,7 +148,6 @@ import reobf.proghatches.net.JoinMessage;
 import reobf.proghatches.net.MAFXMessage;
 import reobf.proghatches.net.MasterSetMessage;
 import reobf.proghatches.net.ModeSwitchedMessage;
-import reobf.proghatches.net.OpenPartGuiMessage;
 import reobf.proghatches.net.PriorityMessage;
 import reobf.proghatches.net.RenameMessage;
 import reobf.proghatches.net.SwitchModeMessage;
@@ -321,7 +320,6 @@ public class MyMod {
     public void preInit(FMLPreInitializationEvent event) {
         JarNameCheck.check(event.getSourceFile());
        // FluidConvertingInventoryAdaptor.class.getFields();
-        net.registerMessage(new OpenPartGuiMessage.Handler(), OpenPartGuiMessage.class, 0, Side.CLIENT);
         net.registerMessage(new PriorityMessage.Handler(), PriorityMessage.class, 1, Side.SERVER);
         net.registerMessage(new RenameMessage.Handler(), RenameMessage.class, 2, Side.SERVER);
         net.registerMessage(new UpgradesMessage.Handler(), UpgradesMessage.class, 3, Side.CLIENT);

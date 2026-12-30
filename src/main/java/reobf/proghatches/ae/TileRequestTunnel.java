@@ -22,11 +22,13 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+
 import com.glodblock.github.util.BlockPos;
 import com.google.common.collect.ImmutableSet;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
@@ -54,9 +56,10 @@ import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import mcp.mobius.waila.api.IWailaDataProvider;
 import reobf.proghatches.ae.part2.RequestTunnel;
+import reobf.proghatches.util.IPHGuiHolder;
 
 public class TileRequestTunnel extends AENetworkTile
-    implements ICraftingMachine, ICraftingRequester, IOrientable, ISidedInventory, IFluidHandler, ITileWithModularUI {
+    implements ICraftingMachine, ICraftingRequester, IOrientable, ISidedInventory, IFluidHandler, IPHGuiHolder<PosGuiData> {
 
     RequestTunnel internal = new RequestTunnel(TileRequestTunnel.this) {
 
@@ -547,10 +550,11 @@ boolean init;
     }
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
-        // TODO Auto-generated method stub
-        return internal.createWindow(buildContext);
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        syncManager.addCloseListener(player -> markDirty());
+        return internal.buildPanel(syncManager);
     }
+
     @Override
     public IGridNode getActionableNode() {
     	// TODO Auto-generated method stub

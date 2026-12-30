@@ -1,13 +1,11 @@
 package reobf.proghatches.ae;
 
 import java.lang.reflect.Field;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -15,27 +13,28 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.cleanroommc.modularui.api.UpOrDown;
+import com.cleanroommc.modularui.api.drawable.IDrawable;
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
+import com.cleanroommc.modularui.drawable.ItemDrawable;
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.utils.item.ItemStackHandler;
+import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.InteractionSyncHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.cleanroommc.modularui.widgets.slot.PhantomItemSlot;
+
 import com.google.common.collect.ImmutableSet;
-import com.gtnewhorizons.modularui.api.ModularUITextures;
-import com.gtnewhorizons.modularui.api.drawable.IDrawable;
-import com.gtnewhorizons.modularui.api.drawable.ItemDrawable;
-import com.gtnewhorizons.modularui.api.drawable.Text;
-import com.gtnewhorizons.modularui.api.forge.IItemHandlerModifiable;
-import com.gtnewhorizons.modularui.api.forge.ItemStackHandler;
-import com.gtnewhorizons.modularui.api.screen.ITileWithModularUI;
-import com.gtnewhorizons.modularui.api.screen.ModularWindow;
-import com.gtnewhorizons.modularui.api.screen.UIBuildContext;
-import com.gtnewhorizons.modularui.common.internal.wrapper.BaseSlot;
-import com.gtnewhorizons.modularui.common.widget.ButtonWidget;
-import com.gtnewhorizons.modularui.common.widget.CycleButtonWidget;
-import com.gtnewhorizons.modularui.common.widget.DynamicTextWidget;
-import com.gtnewhorizons.modularui.common.widget.FakeSyncWidget;
-import com.gtnewhorizons.modularui.common.widget.Scrollable;
-import com.gtnewhorizons.modularui.common.widget.SlotWidget;
 
 import appeng.api.config.Actionable;
 import appeng.api.implementations.ICraftingPatternItem;
@@ -56,17 +55,18 @@ import appeng.me.GridAccessException;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
-import gregtech.api.gui.modularui.GTUITextures;
-import gregtech.api.gui.modularui.GUITextureSet;
+import gregtech.api.modularui2.GTGuiTextures;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import mcp.mobius.waila.api.IWailaDataProvider;
-import reobf.proghatches.gt.metatileentity.util.MappingItemHandler;
+import reobf.proghatches.gt.metatileentity.util.ClearableMarkSlotSH;
 import reobf.proghatches.main.MyMod;
+import reobf.proghatches.util.IPHGuiHolder;
+import reobf.proghatches.util.PHGuis;
 import reobf.proghatches.util.ProghatchesUtil;
 
 public class TileCyclicPatternSubmitter extends TileEntity
-    implements IGridProxyable, ICraftingRequester, ITileWithModularUI {
+    implements IGridProxyable, ICraftingRequester, IPHGuiHolder<PosGuiData> {
 
     public static final int ALL = 0;
     public static final int DIM = 1;
@@ -539,317 +539,111 @@ public class TileCyclicPatternSubmitter extends TileEntity
 
     int index = 0;
 
-    protected class UIFactory {
-
-        private final UIBuildContext uiBuildContext;
-
-        public UIFactory(UIBuildContext buildContext) {
-            this.uiBuildContext = buildContext;
-        }
-
-        public ModularWindow createWindow() {
-            ModularWindow.Builder builder = ModularWindow.builder(getGUIWidth(), getGUIHeight());
-            builder.setBackground(ModularUITextures.VANILLA_BACKGROUND);
-            // builder.setGuiTint(getUIBuildContext().getGuiColorization());
-            if (doesBindPlayerInventory()) {
-                builder.bindPlayerInventory(getUIBuildContext().getPlayer());
-            }
-            // builder.bindPlayerInventory(builder.getPlayer(), 7,
-            // getGUITextureSet().getItemSlot());
-
-            addTitleToUI(builder);
-            addUIWidgets(builder);
-            /*
-             * if (getUIBuildContext().isAnotherWindow()) { builder.widget(
-             * ButtonWidget.closeWindowButton(true) .setPos(getGUIWidth() - 15,
-             * 3)); }
-             */
-
-            /*
-             * final CoverInfo coverInfo = uiBuildContext.getTile()
-             * .getCoverInfoAtSide(uiBuildContext.getCoverSide()); final
-             * CoverBehaviorBase<?> behavior = coverInfo.getCoverBehavior();
-             * if (coverInfo.getMinimumTickRate() > 0 &&
-             * behavior.allowsTickRateAddition()) { builder.widget( new
-             * GT_CoverTickRateButton(coverInfo, builder).setPos(getGUIWidth() -
-             * 24, getGUIHeight() - 24)); }
-             */
-            return builder.build();
-        }
-
-        /**
-         * Override this to add widgets for your UI.
-         */
-
-        // IItemHandlerModifiable fakeInv=new ItemHandlerModifiable();
-
-        protected void addUIWidgets(ModularWindow.Builder builder) {
-
-            builder.widget(new FakeSyncWidget.IntegerSyncer(() -> state(), s -> state = s));
-            builder.widget(
-                new DynamicTextWidget(
-                    () -> new Text(StatCollector.translateToLocal("proghatches.submitter.state." + state)))
-                        .setSynced(false)
-                        .setPos(5, 3));
-            final IItemHandlerModifiable inventoryHandler = new MappingItemHandler(inv, 0, inv.length) {
-
-                public boolean isItemValid(int slot, ItemStack stack) {
-                    return stack.getItem() instanceof ICraftingPatternItem;
-                };
-
-            };
-            Scrollable sc = new Scrollable().setVerticalScroll();
-            builder.widget(new FakeSyncWidget.IntegerSyncer(() -> index, s -> {
-                index = s;
-                updateComparator();
-            }));
-            builder.widget(new FakeSyncWidget.BooleanSyncer(() -> on, s -> on = s));
-            // builder.widget(new FakeSyncWidget.IntegerSyncer(() -> tankselected, s -> tankselected = s));
-            final IDrawable[] background = new IDrawable[] { GUITextureSet.DEFAULT.getItemSlot(),
-                GTUITextures.OVERLAY_SLOT_PATTERN_ME };
-            final IDrawable[] special = new IDrawable[] { GUITextureSet.DEFAULT.getItemSlot(),
-                GTUITextures.OVERLAY_SLOT_PATTERN_ME, new ItemDrawable(new ItemStack(MyMod.progcircuit))
-                // GTUITextures.OVERLAY_BUTTON_CROSS
-
-            };
-
-            for (int row = 0; row * 4 < inventoryHandler.getSlots() - 1; row++) {
-                int columnsToMake = Math.min(inventoryHandler.getSlots() - row * 4, 4);
-                for (int column = 0; column < columnsToMake; column++) {
-                    int indexl = row * 4 + column;
-                    sc.widget(new SlotWidget(new BaseSlot(inventoryHandler, indexl, true)) {
-
-                        public boolean onMouseScroll(int direction) {
-                            return false;
-                        };
-
-                        public IDrawable[] getBackground() {
-
-                            if (indexl == index) {
-                                return special;
-                            } ;
-                            return background;
-                        }
-                    }.setPos(column * 18, row * 18));
-                }
-            }
-
-            /*
-             * SlotGroup do not respect Scrollable!!!
-             * sc.widget(SlotGroup.ofItemHandler(inventoryHandler, 4)
-             * .startFromSlot(0).endAtSlot(inv.length-1).background(background)
-             * .slotCreator(s->new BaseSlot(inventoryHandler, s,true))
-             * .widgetCreator((h) -> (SlotWidget) new SlotWidget(h) {
-             * public IDrawable[] getBackground() {
-             * // System.out.println(h.getSlotIndex()+"
-             * // "+(slotselected-1));
-             * if (h.getSlotIndex() == index) {
-             * return special;
-             * }
-             * ;
-             * return background;
-             * };
-             * })
-             * .build()
-             * );
-             */
-
-            builder.widget(
-                sc.setPos(3 + 4, 3 + 8)
-                    .setSize(18 * 4 + 1, 18 * 4));
-
-            builder.widget(
-                new CycleButtonWidget().setToggle(() -> abortingMode, s -> abortingMode = s)
-                    .setTextureGetter(s -> {
-                        if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                        return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                    })
-                    .addTooltip(0, StatCollector.translateToLocal("proghatches.submitter.mode.0"))
-                    .addTooltip(1, StatCollector.translateToLocal("proghatches.submitter.mode.1"))
-                    .setBackground(() -> {
-                        {
-                            return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                        }
-                    })
-
-                    .setSize(18, 18)
-                    .setPos(120 + 20, 3));
-
-            builder.widget(new ButtonWidget().setOnClick((a, b) -> {
-                if (a.mouseButton == 0) {
-                    // if(on)last=null;
-                    on = !on;
-
-                }
-                if (a.mouseButton == 1) {
-                    on = false;
-                    last = null;
-                    index = (index + 1) % SLOT_SIZE;
-
-                }
-
-            })
-
-                .addTooltips(
-                    Arrays.asList(
-                        StatCollector.translateToLocal("proghatches.submitter.power.0"),
-                        StatCollector.translateToLocal("proghatches.submitter.power.1")))
-                .setBackground(() -> {
-                    if (on) {
-                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD_PRESSED,
-                            GTUITextures.OVERLAY_BUTTON_POWER_SWITCH_ON };
-                    } else {
-                        return new IDrawable[] { GTUITextures.BUTTON_STANDARD,
-                            GTUITextures.OVERLAY_BUTTON_POWER_SWITCH_OFF };
-                    }
-                })
-
-                .setSize(18, 18)
-                .setPos(120 + 20, 3 + 20));
-
-            ItemStackHandler iss0 = new ItemStackHandler(upgrade) {
-
-                public boolean isItemValid(int slot, ItemStack stack) {
-                    return Api.INSTANCE.definitions()
-                        .materials()
-                        .cardRedstone()
-                        .isSameAs(stack);
-
-                };
-
-                public int getSlotLimit(int slot) {
-                    return 1;
-                };
-            };
-
-            builder.widget(new SlotWidget(new BaseSlot(iss0, 0)) {
-
-            }.setPos(60 + 40, 3 + 20)
-                .addTooltip(StatCollector.translateToLocal("proghatches.amountmaintainer.rscard")));
-
-            builder.widget(
-                new CycleButtonWidget().setGetter(() -> rsmode)
-                    .setSetter(s -> rsmode = s)
-                    .setLength(4)
-                    .setTextureGetter(s -> {
-                        if (s == 0) return new ItemDrawable(new ItemStack(Items.redstone));
-                        if (s == 1) return new ItemDrawable(new ItemStack(Items.gunpowder));
-                        if (s == 2) return GTUITextures.OVERLAY_BUTTON_REDSTONE_ON;
-                        if (s == 3) return GTUITextures.OVERLAY_BUTTON_REDSTONE_OFF;
-                        if (s == 4) return GTUITextures.OVERLAY_BUTTON_ARROW_GREEN_UP;
-                        return GTUITextures.OVERLAY_BUTTON_ARROW_GREEN_DOWN;
-                    })
-                    .addTooltip(0, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.0"))
-                    .addTooltip(1, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.1"))
-                    .addTooltip(2, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.2"))
-                    .addTooltip(3, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.3"))
-                    // .addTooltip(4, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.4"))
-                    // .addTooltip(5, StatCollector.translateToLocal("proghatches.amountmaintainer.rscard.mode.5"))
-
-                    .setBackground(() -> {
-                        {
-                            return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                        }
-                    })
-                    .setEnabled((a) -> (upgrade[0] != null))
-                    .setSize(18, 18)
-                    .setPos(60 + 20 + 40, 3 + 20));
-
-            /*
-             * sc = new Scrollable().setVerticalScroll();
-             * final IDrawable[] background0 = new IDrawable[] { GUITextureSet.DEFAULT.getFluidSlot() };
-             * final IDrawable[] special0 = new IDrawable[] { GUITextureSet.DEFAULT.getFluidSlot(),
-             * GTUITextures.OVERLAY_SLOT_ARROW_ME };
-             * builder.widget(sc.setPos(3 + 18 * 4 + 4, 3 + 8).setSize(18, 18 * 4));
-             */
-            builder.widget(
-                new CycleButtonWidget().setToggle(() -> asManyAsPossible, s -> asManyAsPossible = s)
-                    .setTextureGetter(s -> {
-                        if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                        return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                    })
-                    .addTooltip(0, StatCollector.translateToLocal("proghatches.submitter.number.mode.0"))
-                    .addTooltip(1, StatCollector.translateToLocal("proghatches.submitter.number.mode.1"))
-                    .setBackground(() -> {
-                        {
-                            return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                        }
-                    })
-
-                    .setSize(18, 18)
-                    .setPos(120 + 20, 3 + 20 + 20));
-            builder.widget(
-                new CycleButtonWidget().setToggle(() -> skipIfFail, s -> skipIfFail = s)
-                    .setTextureGetter(s -> {
-                        if (s == 0) return GTUITextures.OVERLAY_BUTTON_CROSS;
-
-                        return GTUITextures.OVERLAY_BUTTON_CHECKMARK;
-                    })
-                    .addTooltip(0, StatCollector.translateToLocal("proghatches.submitter.skip.mode.0"))
-                    .addTooltip(1, StatCollector.translateToLocal("proghatches.submitter.skip.mode.1"))
-                    .setBackground(() -> {
-                        {
-                            return new IDrawable[] { GTUITextures.BUTTON_STANDARD, };
-                        }
-                    })
-
-                    .setSize(18, 18)
-                    .setPos(120 + 20, 3 + 20 + 20 + 20));
-        }
-
-        public UIBuildContext getUIBuildContext() {
-            return uiBuildContext;
-        }
-
-        /*
-         * public boolean isCoverValid() { return !getUIBuildContext().getTile()
-         * .isDead() && getUIBuildContext().getTile()
-         * .getCoverBehaviorAtSideNew(getUIBuildContext().getCoverSide()) !=
-         * GregTechAPI.sNoBehavior; }
-         */
-
-        protected void addTitleToUI(ModularWindow.Builder builder) {
-            /*
-             * ItemStack coverItem =
-             * GTUtility.intToStack(getUIBuildContext().getCoverID()); if
-             * (coverItem != null) { builder.widget( new
-             * ItemDrawable(coverItem).asWidget() .setPos(5, 5) .setSize(16,
-             * 16)) .widget( new
-             * TextWidget(coverItem.getDisplayName()).setDefaultColor(
-             * COLOR_TITLE.get()) .setPos(25, 9)); }
-             */
-        }
-
-        protected int getGUIWidth() {
-            return 176;
-        }
-
-        protected int getGUIHeight() {
-            return 107 + 18 * 3 + 18;
-        }
-
-        protected boolean doesBindPlayerInventory() {
-            return true;
-        }
-
-        protected int getTextColorOrDefault(String textType, int defaultColor) {
-            return defaultColor;
-        }
-
-        protected final Supplier<Integer> COLOR_TITLE = () -> getTextColorOrDefault("title", 0x222222);
-        protected final Supplier<Integer> COLOR_TEXT_GRAY = () -> getTextColorOrDefault("text_gray", 0x555555);
-        protected final Supplier<Integer> COLOR_TEXT_WARN = () -> getTextColorOrDefault("text_warn", 0xff0000);
-    }
-
     int rsmode;
     ItemStack upgrade[] = new ItemStack[1];
 
     @Override
-    public ModularWindow createWindow(UIBuildContext buildContext) {
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings settings) {
+        IntSyncValue state = new IntSyncValue(this::state), selected = new IntSyncValue(() -> index);
+        IntSyncValue redstone = new IntSyncValue(() -> rsmode, v -> rsmode = v);
+        BooleanSyncValue running = new BooleanSyncValue(() -> on);
+        BooleanSyncValue abort = new BooleanSyncValue(() -> abortingMode, v -> abortingMode = v);
+        BooleanSyncValue many = new BooleanSyncValue(() -> asManyAsPossible, v -> asManyAsPossible = v);
+        BooleanSyncValue skip = new BooleanSyncValue(() -> skipIfFail, v -> skipIfFail = v);
+        InteractionSyncHandler power = new InteractionSyncHandler().setOnMousePressed(mouse -> {
+            if (syncManager.isClient()) return;
+            if (mouse.mouseButton == 0) on = !on;
+            if (mouse.mouseButton == 1) {
+                on = false;
+                last = null;
+                index = (index + 1) % SLOT_SIZE;
+                updateComparator();
+            }
+        });
+        syncManager.syncValue("state", state)
+            .syncValue("index", selected)
+            .syncValue("redstone", redstone)
+            .syncValue("on", running)
+            .syncValue("power", power)
+            .syncValue("abort", abort)
+            .syncValue("many", many)
+            .syncValue("skip", skip)
+            .addCloseListener(player -> markDirty());
 
-        return new UIFactory(buildContext).createWindow();
+        ModularPanel panel = PHGuis.panel("cyclic_pattern_submitter", IKey.lang("tile.proghatch.submitter.name"), 94);
+        PHGuis.label(panel, 7, 18, IKey.lang(() -> "proghatches.submitter.state." + state.getIntValue()));
+        panel.child(
+            new ItemSlot().slot(new ModularSlot(new ItemStackHandler(upgrade) {
+
+                @Override
+                public int getSlotLimit(int slot) {
+                    return 1;
+                }
+            }, 0).filter(
+                stack -> Api.INSTANCE.definitions()
+                    .materials()
+                    .cardRedstone()
+                    .isSameAs(stack))
+                .singletonSlotGroup())
+                .tooltip(t -> t.addLine(IKey.lang("proghatches.amountmaintainer.rscard")))
+                .pos(105, 18));
+        panel.child(
+            PHGuis.choice(
+                redstone,
+                mode -> "proghatches.amountmaintainer.rscard.mode." + mode,
+                new ItemDrawable(new ItemStack(Items.redstone)),
+                new ItemDrawable(new ItemStack(Items.gunpowder)),
+                GTGuiTextures.OVERLAY_BUTTON_REDSTONE_ON,
+                GTGuiTextures.OVERLAY_BUTTON_REDSTONE_OFF)
+                .setEnabledIf(w -> upgrade[0] != null)
+                .pos(125, 18));
+        panel.child(
+            new ButtonWidget<>().syncHandler(power)
+                .overlay(
+                    new DynamicDrawable(
+                        () -> running.getBoolValue() ? GTGuiTextures.OVERLAY_BUTTON_POWER_SWITCH_ON
+                            : GTGuiTextures.OVERLAY_BUTTON_POWER_SWITCH_OFF))
+                .tooltip(
+                    t -> t.addLine(IKey.lang("proghatches.submitter.power.0"))
+                        .addLine(IKey.lang("proghatches.submitter.power.1")))
+                .pos(151, 18)
+                .size(18, 18));
+
+        ItemStackHandler patterns = new ItemStackHandler(inv) {
+
+            @Override
+            public int getSlotLimit(int slot) {
+                return 1;
+            }
+        };
+        for (int slot = 0; slot < inv.length; slot++) {
+            final int i = slot;
+            panel.child(new PhantomItemSlot() {
+
+                @Override
+                public boolean onMouseScroll(UpOrDown direction, int amount) {
+                    return false;
+                }
+            }.syncHandler(
+                new ClearableMarkSlotSH(
+                    new ModularSlot(patterns, i).filter(stack -> stack.getItem() instanceof ICraftingPatternItem)))
+                .backgroundOverlay(GTGuiTextures.OVERLAY_SLOT_PATTERN_ME)
+                .overlay(
+                    new DynamicDrawable(
+                        () -> selected.getIntValue() == i ? GTGuiTextures.SLOT_OUTLINE_GREEN : IDrawable.EMPTY))
+                .pos(7 + i % 8 * 18, 40 + i / 8 * 18));
+        }
+
+        panel.child(
+            PHGuis.check(abort, "proghatches.submitter.mode.0", "proghatches.submitter.mode.1")
+                .pos(151, 40));
+        panel.child(
+            PHGuis.check(many, "proghatches.submitter.number.mode.0", "proghatches.submitter.number.mode.1")
+                .pos(151, 58));
+        panel.child(
+            PHGuis.check(skip, "proghatches.submitter.skip.mode.0", "proghatches.submitter.skip.mode.1")
+                .pos(151, 76));
+        return panel;
     }
 
     boolean on = true;

@@ -108,7 +108,8 @@ public class Config {
             if (in == null) {
                 if (defaulted) {
                     obj.addMachineType("!!!error!!! failed to translate");
-                    finisher(obj, "do not remove en_US folder!");
+                    obj.addInfo("do not remove en_US folder!");
+                    obj.toolTipFinisher();
 
                     return;
                 }
@@ -154,11 +155,11 @@ public class Config {
             e.printStackTrace();
         }
 
-        if (Config.appendAddedBy) finisher(obj, LangManager.translateToLocal("programmable_hatches.addedby"));;
-    }
+        if (Config.appendAddedBy) {
+            obj.addInfo(LangManager.translateToLocal("programmable_hatches.addedby"));
+        }
 
-    private static void finisher(MultiblockTooltipBuilder obj, String str) {
-        obj.toolTipFinisher(str);
+        obj.toolTipFinisher();
     }
 
     private static void call(Object callee, String args, MethodHandle virtual, MethodType type) {

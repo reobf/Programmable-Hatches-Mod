@@ -5,7 +5,6 @@ addInfo(Контроллер можно напрямую подключить к
 addInfo(Длина изменяется: поменяйте 'tier' в предпросмотре мультиблока NEI.)->(Ljava/lang/String;)
 addInfo(Каждый Поставщик/Люк доступа требует 256 EU/t)->(Ljava/lang/String;)
 addInfo(Максимум параллелей зависит от количества и тира Сопроцессоров создания.)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶2¶12¶3¶3¶false)->(IIIIIIZ)
 addController(Спереди по центру)->(Ljava/lang/String;)
 addOtherStructurePart(Чистый корпус механизма из нержавеющей стали¶8 x h - 2 (минимум))->(Ljava/lang/String;Ljava/lang/String;)

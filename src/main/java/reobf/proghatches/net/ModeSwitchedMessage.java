@@ -1,14 +1,9 @@
 package reobf.proghatches.net;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.NetHandlerPlayServer;
-import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
-import baubles.api.BaublesApi;
-import baubles.common.network.PacketHandler;
-import baubles.common.network.PacketSyncBauble;
+
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
@@ -16,19 +11,21 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import io.netty.buffer.ByteBuf;
 import reobf.proghatches.item.ItemProgrammingToolkit;
-import reobf.proghatches.main.MyMod;
 
+/** The new mode of a programming toolkit, see {@link SwitchModeMessage}. */
 public class ModeSwitchedMessage implements IMessage {
+
+    /** A chat line with this id replaces the one before. */
+    private static final int CHAT_LINE = "proghatch.keybinding.kit.switch".hashCode();
+
+    public int slot, mode;
 
     public ModeSwitchedMessage() {}
 
-    public ModeSwitchedMessage(int i, int j) {
-
-        index = i;
-        mode = j;
+    public ModeSwitchedMessage(int slot, int mode) {
+        this.slot = slot;
+        this.mode = mode;
     }
-
-    int index, mode;
 
     public interface I {
 
@@ -42,42 +39,28 @@ public class ModeSwitchedMessage implements IMessage {
         @SideOnly(Side.CLIENT)
         @Override
         public ModeSwitchedMessage onMessage(ModeSwitchedMessage message, MessageContext ctx) {
-
-            IInventory inv = BaublesApi.getBaubles(Minecraft.getMinecraft().thePlayer);
-
-            ItemStack is = inv.getStackInSlot(message.index);
-            if (is != null && is.getItem() instanceof ItemProgrammingToolkit) {
-             	Minecraft.getMinecraft().ingameGUI.getChatGUI().printChatMessage(new
-                		ChatComponentText("[Client]"));
-            	        	Minecraft.getMinecraft().ingameGUI.getChatGUI().printChatMessage(new
-        			ChatComponentTranslation("proghatch.keybinding.kit.switch.mode." + (is.getItemDamage())));
-      
-            }
-            
-        	
-
-        	 
-        	 /* 	 ((NetHandlerPlayServer) ctx.netHandler).playerEntity.addChatMessage(new
-
-                     ChatComponentTranslation("proghatch.keybinding.kit.switch.mode." + (is.getItemDamage())));
-           */
-        	 
-        	 
-        	 return null;
-
+            Minecraft mc = Minecraft.getMinecraft();
+            // while NEI shows a recipe the client drops the updates of the inventory, so it changes its own copy
+            ItemStack toolkit = ItemProgrammingToolkit.toolkitIn(mc.thePlayer, message.slot);
+            if (toolkit != null) toolkit.setItemDamage(message.mode);
+            ItemProgrammingToolkit.switched(message.mode);
+            mc.ingameGUI.getChatGUI()
+                .printChatMessageWithOptionalDeletion(
+                    new ChatComponentTranslation("proghatch.keybinding.kit.switch.mode." + message.mode),
+                    CHAT_LINE);
+            return null;
         }
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
-        index = buf.readInt();
+        slot = buf.readInt();
         mode = buf.readInt();
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-        buf.writeInt(index);
+        buf.writeInt(slot);
         buf.writeInt(mode);
     }
-
 }

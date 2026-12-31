@@ -5,7 +5,6 @@ addInfo(合成存储器在合成任务提交时被消耗以分配CPU 并在任�
 addInfo(奇点存储器不会被消耗)->(Ljava/lang/String;)
 addInfo(输入总线放入并行核心 使用螺丝刀右键退回)->(Ljava/lang/String;)
 addInfo(并行核心被所有该多方块分配的CPU共享)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶3¶3¶3¶3¶false)->(IIIIIIZ)
 addStructureInfo(结构太复杂了！)->(Ljava/lang/String;)
 addEnergyHatch(Dot 1¶1)->(Ljava/lang/String;[I)

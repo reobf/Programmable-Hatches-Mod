@@ -5,7 +5,6 @@ addInfo(Блоки хранилища создания расходуются п
 addInfo(Блок сингулярного хранилища не расходуется.)->(Ljava/lang/String;)
 addInfo(Помещайте Блоки ускорителя создания во Входные шлюзы; нажмите отвёрткой, чтобы вернуть их.)->(Ljava/lang/String;)
 addInfo(Ускорители используются совместно всеми назначенными CPU создания.)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶3¶3¶3¶3¶false)->(IIIIIIZ)
 addStructureInfo(Структура слишком сложная!)->(Ljava/lang/String;)
 addEnergyHatch(Точка 1¶1)->(Ljava/lang/String;[I)

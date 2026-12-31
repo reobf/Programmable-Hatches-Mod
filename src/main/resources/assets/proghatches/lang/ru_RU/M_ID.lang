@@ -2,7 +2,6 @@ addMachineType(Электрический распределитель ингр�
 addInfo(Контроллер Электрического распределителя ингредиентов)->(Ljava/lang/String;)
 addInfo(По порядку распределяет ингредиенты из одного люка/шлюза/двойного люка по нескольким люкам и шлюзам.)->(Ljava/lang/String;)
 addInfo(На каждую операцию требуется 120 EU/t в течение 5 секунд (поддерживается несовершенный разгон).)->(Ljava/lang/String;)
-addSeparator()->()
 beginVariableStructureBlock(3¶3¶5¶16¶3¶3¶false)->(IIIIIIZ)
 addStructureInfo(Структура слишком сложная!)->(Ljava/lang/String;)
 addOtherStructurePart(Прочный вольфрамосталевый корпус механизма¶Используйте чертёж для предпросмотра)->(Ljava/lang/String;Ljava/lang/String;)

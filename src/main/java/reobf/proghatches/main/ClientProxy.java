@@ -14,6 +14,7 @@ import reobf.proghatches.ae.render.TESRMAInterface;
 import reobf.proghatches.client.ChancePatternRenderer;
 import reobf.proghatches.client.CircuitSpecialRenderer;
 import reobf.proghatches.client.ClientSubItemDamages;
+import reobf.proghatches.client.ToolkitGuiInput;
 
 public class ClientProxy extends CommonProxy {
 
@@ -41,6 +42,7 @@ public class ClientProxy extends CommonProxy {
         ChancePatternRenderer renderer = new ChancePatternRenderer();
         for (Object item : Item.itemRegistry)
             if (item instanceof ItemEncodedPattern p) MinecraftForgeClient.registerItemRenderer(p, renderer);
+        if (Loader.isModLoaded("NotEnoughItems")) ToolkitGuiInput.register();
     }
 
     @Override

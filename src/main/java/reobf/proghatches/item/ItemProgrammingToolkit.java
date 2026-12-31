@@ -81,18 +81,57 @@ public class ItemProgrammingToolkit extends Item implements IPHGuiHolder<GuiData
 
     @SideOnly(Side.CLIENT)
     public static boolean holding() {
-    	MyMod.LOG.error("holding?:"+lastholdingtick+" "+MyMod.ticker);
+    	MyMod.LOG.info("holding?:"+lastholdingtick+" "+MyMod.ticker);
         return Math.abs(lastholdingtick -  MyMod.ticker) <= 10;
     }
 
     @SideOnly(Side.CLIENT)
     public static boolean addEmptyProgCiruit() {
-    	MyMod.LOG.error("Add empty?:"+mode);
+    	MyMod.LOG.info("Add empty?:"+mode);
         return mode == 2;
     }
 
     public static long lastholdingtick;
     public static int mode;
+
+    /** The last mode that the server switched to by a click in a GUI or by the hotkey, and when. */
+    public static int switchedMode;
+    public static long switchedTick;
+
+    /** The client learned a new mode. It counts at once: {@link #holding()} would stay true for 10 ticks. */
+    @SideOnly(Side.CLIENT)
+    public static void switched(int newMode) {
+        mode = switchedMode = newMode;
+        switchedTick = MyMod.ticker;
+        lastholdingtick = newMode > 0 ? MyMod.ticker : MyMod.ticker - 11;
+    }
+
+    /** Slots of a player that a toolkit works in: from 0 on the inventory, from here on the bauble slots. */
+    public static final int FIRST_BAUBLE = 100;
+    public static final int NO_SLOT = -1;
+
+    /** The toolkit in that slot, or null. The number may come from a client, so it can be anything. */
+    public static ItemStack toolkitIn(EntityPlayer player, int slot) {
+        ItemStack stack = null;
+        if (slot >= FIRST_BAUBLE) {
+            IInventory baubles = BaublesApi.getBaubles(player);
+            if (slot - FIRST_BAUBLE < baubles.getSizeInventory()) stack = baubles.getStackInSlot(slot - FIRST_BAUBLE);
+        } else if (slot >= 0 && slot < player.inventory.mainInventory.length) {
+            stack = player.inventory.mainInventory[slot];
+        }
+        return stack != null && stack.getItem() instanceof ItemProgrammingToolkit ? stack : null;
+    }
+
+    /** The slot of this very toolkit; for null that of any toolkit, a worn one before a carried one. */
+    public static int slotOf(EntityPlayer player, ItemStack toolkit) {
+        int baubles = BaublesApi.getBaubles(player).getSizeInventory();
+        for (int i = 0; i < baubles + player.inventory.mainInventory.length; i++) {
+            int slot = i < baubles ? FIRST_BAUBLE + i : i - baubles;
+            ItemStack found = toolkitIn(player, slot);
+            if (found != null && (toolkit == null || found == toolkit)) return slot;
+        }
+        return NO_SLOT;
+    }
 
     @SideOnly(Side.CLIENT)
     @Override

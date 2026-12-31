@@ -1,12 +1,9 @@
 package reobf.proghatches.net;
 
-import net.minecraft.inventory.IInventory;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.NetHandlerPlayServer;
-import net.minecraft.util.ChatComponentText;
-import net.minecraft.util.ChatComponentTranslation;
 
-import baubles.api.BaublesApi;
 import baubles.common.network.PacketHandler;
 import baubles.common.network.PacketSyncBauble;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -16,58 +13,54 @@ import io.netty.buffer.ByteBuf;
 import reobf.proghatches.item.ItemProgrammingToolkit;
 import reobf.proghatches.main.MyMod;
 
+/**
+ * Asks for the next mode of a programming toolkit that the player carries. Only the server changes it, the client
+ * learns the new mode from {@link ModeSwitchedMessage}.
+ */
 public class SwitchModeMessage implements IMessage {
 
-    public SwitchModeMessage() {}
+    private int slot;
+
+    /** The hotkey: whichever toolkit {@link ItemProgrammingToolkit#slotOf} finds first. */
+    public SwitchModeMessage() {
+        this(ItemProgrammingToolkit.NO_SLOT);
+    }
+
+    public SwitchModeMessage(int slot) {
+        this.slot = slot;
+    }
+
+    /** The answer to the client, or null if there is no toolkit. */
+    public static ModeSwitchedMessage switchMode(EntityPlayer player, int slot) {
+        if (slot == ItemProgrammingToolkit.NO_SLOT) slot = ItemProgrammingToolkit.slotOf(player, null);
+        ItemStack toolkit = ItemProgrammingToolkit.toolkitIn(player, slot);
+        if (toolkit == null) return null;
+        toolkit.setItemDamage((toolkit.getItemDamage() + 1) % ItemProgrammingToolkit.maxModes);
+        return new ModeSwitchedMessage(slot, toolkit.getItemDamage());
+    }
 
     public static class Handler implements IMessageHandler<SwitchModeMessage, SwitchModeMessage> {
 
         @Override
         public SwitchModeMessage onMessage(SwitchModeMessage message, MessageContext ctx) {
-        	
-        	
-        	
-        	
-        	
-
-        	 
-        	
-             
-            IInventory inv = BaublesApi.getBaubles(((NetHandlerPlayServer) ctx.netHandler).playerEntity);
-            for (int i = 0; i < inv.getSizeInventory(); i++) {
-                ItemStack is = inv.getStackInSlot(i);
-                if (is != null && is.getItem() instanceof ItemProgrammingToolkit) {
-
-                    is.setItemDamage((is.getItemDamage() + 1) % ItemProgrammingToolkit.maxModes);
-                    ((NetHandlerPlayServer) ctx.netHandler).playerEntity.addChatMessage(new
-                    		ChatComponentText("[Server]"));
-                  
-                    ((NetHandlerPlayServer) ctx.netHandler).playerEntity.addChatMessage(new
-                    		ChatComponentTranslation("proghatch.keybinding.kit.switch.mode." + (is.getItemDamage())));
-                    
-                    PacketHandler.INSTANCE.sendTo(new PacketSyncBauble(ctx.getServerHandler().playerEntity, i), ctx.getServerHandler().playerEntity);
-                    MyMod.net.sendTo(
-                        new ModeSwitchedMessage(i, is.getItemDamage()),
-                        ((NetHandlerPlayServer) ctx.netHandler).playerEntity);
-                    break;
-                    // ((ItemProgrammingToolkit)is.getItem()).onItemRightClick(is, null, null);
-                }
-
-            }
-         
+            EntityPlayerMP player = ctx.getServerHandler().playerEntity;
+            ModeSwitchedMessage answer = switchMode(player, message.slot);
+            if (answer == null) return null;
+            // no GUI but the baubles page tells the client what lies in a bauble slot
+            int bauble = answer.slot - ItemProgrammingToolkit.FIRST_BAUBLE;
+            if (bauble >= 0) PacketHandler.INSTANCE.sendTo(new PacketSyncBauble(player, bauble), player);
+            MyMod.net.sendTo(answer, player);
             return null;
-
         }
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
-
+        slot = buf.readInt();
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-
+        buf.writeInt(slot);
     }
-
 }

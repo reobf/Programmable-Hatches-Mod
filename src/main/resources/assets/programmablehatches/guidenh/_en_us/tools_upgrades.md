@@ -30,7 +30,7 @@ This page collects common tools and upgrade entry points. Validate a new setup i
 
 Carry the toolkit while using NEI pattern transfer. Recipe inputs marked NC become their corresponding programming circuits.
 
-Shift-right-click changes modes. Normal mode handles NC inputs; the reset-enabled mode adds an empty programming circuit when a recipe has no NC input, clearing the previous virtual circuit selection. A toolkit equipped in a bauble slot can use a configured mode-switch key.
+Shift-right-click with the toolkit in hand changes modes. While a GUI is open, right-click the toolkit in your inventory or bauble slot instead. Normal mode handles NC inputs; the reset-enabled mode adds an empty programming circuit when a recipe has no NC input, clearing the previous virtual circuit selection. You can also set a mode-switch key in the controls. It takes a toolkit in a bauble slot before one in the inventory, and it works in pattern terminals and on NEI recipe pages as well.
 
 Use the normalization tool described below to edit or clear circuits in existing interface patterns. Inspect a pattern's detailed inputs first to identify the circuits that should remain.
 

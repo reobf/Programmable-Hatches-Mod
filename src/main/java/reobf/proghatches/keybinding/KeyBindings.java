@@ -15,7 +15,7 @@ import reobf.proghatches.net.SwitchModeMessage;
 public class KeyBindings {
 
     @SideOnly(Side.CLIENT)
-    public KeyBinding key;
+    public static KeyBinding key;
 
     interface Run {
 
